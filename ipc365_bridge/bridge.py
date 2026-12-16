@@ -780,7 +780,7 @@ class ChannelHub:
                     self.total_keyframes += 1
                     self.last_keyframe = wire_data
                     self.current_gop = [wire_data]
-                elif self.current_gop and len(self.current_gop) < 48:
+                elif self.current_gop and len(self.current_gop) < 150:
                     self.current_gop.append(wire_data)
                 elif self.current_gop:
                     # GOP grew unexpectedly long; clear cache so new subscribers wait for next IDR
@@ -819,11 +819,11 @@ class ChannelHub:
                 self.subscribers.pop(q, None)
 
     def subscribe(self) -> queue.Queue:
-        q = queue.Queue(maxsize=64)
+        q = queue.Queue(maxsize=180)
         with self.lock:
             wait_kf = False
             if self.is_video:
-                if self.current_gop and len(self.current_gop) <= 45:
+                if self.current_gop and len(self.current_gop) <= 150:
                     for frame in self.current_gop:
                         try:
                             q.put_nowait(frame)
@@ -831,6 +831,11 @@ class ChannelHub:
                             wait_kf = True
                             break
                 else:
+                    if self.last_keyframe:
+                        try:
+                            q.put_nowait(self.last_keyframe)
+                        except queue.Full:
+                            pass
                     wait_kf = True
             self.subscribers[q] = {"wait_kf": wait_kf}
         return q
@@ -1966,13 +1971,15 @@ def make_handler(
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
-            mux = MpegTsMuxer()
+            st = hub.stats()
+            fps_hint = st.get("fps") or 15.0
+            mux = MpegTsMuxer(fps_hint=fps_hint)
             q = hub.subscribe()
             sent_kf = False
             try:
                 while demuxer.running:
                     try:
-                        chunk = q.get(timeout=5.0)
+                        chunk = q.get(timeout=2.0)
                     except queue.Empty:
                         continue
                     is_kf = b"\x00\x00\x00\x01\x67" in chunk[:64]
@@ -1980,8 +1987,9 @@ def make_handler(
                         continue
                     sent_kf = True
                     ts_bytes = mux.mux_frame(chunk, is_keyframe=is_kf)
-                    self.wfile.write(ts_bytes)
-                    self.wfile.flush()
+                    if ts_bytes:
+                        self.wfile.write(ts_bytes)
+                        self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:

@@ -4,9 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from aiohttp import web
+
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import (
+    async_aiohttp_proxy_web,
+    async_get_clientsession,
+)
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -95,3 +101,18 @@ class IPC365Camera(IPC365Entity, Camera):
     ) -> bytes | None:
         """Return a JPEG snapshot from the latest H.264 keyframe."""
         return await self.coordinator.client.async_get_snapshot(self._cam_idx)
+
+    async def handle_async_mjpeg_stream(
+        self, request: web.Request
+    ) -> web.StreamResponse | None:
+        """Proxy live MJPEG stream from the bridge when FFmpeg is available."""
+        data = self.coordinator.data or {}
+        if not data.get("ffmpeg_available", False):
+            return await super().handle_async_mjpeg_stream(request)
+
+        websession = async_get_clientsession(self.hass)
+        stream_coro = websession.get(
+            self.coordinator.client.mjpeg_url(self._cam_idx),
+            headers=self.coordinator.client.auth_headers(),
+        )
+        return await async_aiohttp_proxy_web(self.hass, request, stream_coro)

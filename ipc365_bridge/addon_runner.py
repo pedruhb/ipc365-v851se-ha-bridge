@@ -47,15 +47,13 @@ def resolve_cameras(
     base_http_port = int(options.get("http_port") or 8088)
     default_tcp_port = int(options.get("tcp_port") if options.get("tcp_port") is not None else 9000)
     base_topic = str(options.get("mqtt_base_topic") or "ipc365_cam").strip("/") or "ipc365_cam"
-    default_name = str(options.get("device_name") or "Câmera 3 Lentes IPC365").strip()
-    primary_target = normalize_target(str(options.get("camera_target") or ""))
+    default_name = "Câmera 3 Lentes IPC365"
 
     raw_list = options.get("cameras")
     if not isinstance(raw_list, list):
         raw_list = []
 
     valid_list: list[dict[str, Any]] = []
-    seen_targets: set[str] = set()
     for item in raw_list:
         if not isinstance(item, dict):
             continue
@@ -63,15 +61,14 @@ def resolve_cameras(
         if not tgt:
             continue
         valid_list.append(item)
-        seen_targets.add(tgt)
 
-    # Backwards compatibility: if `cameras` is empty, run legacy single camera
+    # If no camera is configured yet, start a standby instance on http_port so Ingress/UI still opens
     if not valid_list:
         return [
             {
                 "name": default_name,
                 "slug": "primary",
-                "target": primary_target,
+                "target": "",
                 "http_port": base_http_port,
                 "tcp_port": default_tcp_port,
                 "adb_port": 5037,
@@ -111,27 +108,7 @@ def resolve_cameras(
         used_slugs.add(candidate)
         return candidate
 
-    # If user already had `camera_target` set AND added extra cameras in `cameras`,
-    # keep `camera_target` as the primary camera (port 8088, /data) unless already listed.
-    if primary_target and primary_target not in seen_targets:
-        used_http_ports.add(base_http_port)
-        used_slugs.add("primary")
-        resolved.append(
-            {
-                "name": default_name,
-                "slug": "primary",
-                "target": primary_target,
-                "http_port": base_http_port,
-                "tcp_port": default_tcp_port,
-                "adb_port": next_adb_port,
-                "data_dir": data_root,
-                "mqtt_topic": base_topic,
-                "mqtt_node_id": "ipc365_3lens",
-            }
-        )
-        next_adb_port += 1
-
-    for idx, item in enumerate(valid_list, start=len(resolved) + 1):
+    for idx, item in enumerate(valid_list, start=1):
         name = str(item.get("name") or f"Câmera {idx}").strip()
         tgt = normalize_target(str(item.get("target") or ""))
         http_port = alloc_http_port(item.get("http_port"))

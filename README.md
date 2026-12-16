@@ -133,7 +133,7 @@ Run the bridge **directly inside Home Assistant OS / Supervised 24/7**:
 1. In Home Assistant, go to **Settings → Add-ons → Add-on Store → ⋮ (top right) → Repositories**.
 2. Paste this repository URL (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) and click **Add**.
 3. Refresh the store, select **IPC365 3-Lens Camera Bridge**, and click **Install**.
-4. In the **Configuration** tab, set **`camera_target`** to your camera IP (e.g. `192.168.1.50:5555`) — or configure multiple cameras in the **`cameras`** list (auto-assigned to ports `8088`, `8089`, `8090`, ... with isolated ADB servers and MQTT IDs) — and click **Save**.
+4. In the **Configuration** tab, add your camera(s) to the **`cameras`** list (`name` + `target`, e.g. `192.168.1.50:5555` — multiple cameras automatically get ports `8088`, `8089`, `8090`, ... with isolated ADB servers and MQTT IDs) and click **Save**.
    - If you use the official **Mosquitto broker** add-on, MQTT credentials are **auto-discovered** (`mqtt_auto: true`) and all **28 entities** appear automatically!
 5. Click **Start** and enable **Show in sidebar** to open the 3-lens live dashboard + PTZ + audio right inside Home Assistant!
 6. Add the 3 live streams locally via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) and snapshots via `http://127.0.0.1:8088/snapshot/cam0.jpg`.
@@ -167,6 +167,8 @@ docker compose up -d --build
 ---
 
 ## Home Assistant Integration
+
+> 📖 **Full step-by-step Home Assistant Setup Guide (PT-BR):** [docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)
 
 ### Option A — Native Integration via HACS (Recommended — Auto-creates 3 Live Cameras + 28 Controls/Sensors in ONE Device!)
 No MQTT broker and no manual Generic Camera setup needed:
@@ -312,7 +314,7 @@ Rode o bridge **direto dentro do Home Assistant OS / Supervised 24/7**:
 1. No Home Assistant, vá em **Configurações → Add-ons → Loja de Add-ons → ⋮ (canto superior direito) → Repositórios**.
 2. Cole a URL deste repositório no GitHub (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) e clique em **Adicionar**.
 3. Atualize a loja, clique em **IPC365 3-Lens Camera Bridge** e clique em **Instalar**.
-4. Na aba **Configuração**, informe em **`camera_target`** o IP da câmera (ex.: `192.168.1.50:5555`) — ou cadastre várias câmeras na lista **`cameras`** (portas automáticas `8088`, `8089`, `8090`, ... com ADB e MQTT isolados por câmera) — e clique em **Salvar**.
+4. Na aba **Configuração**, adicione sua(s) câmera(s) na lista **`cameras`** (`name` + `target`, ex.: `192.168.1.50:5555` — múltiplas câmeras recebem portas automáticas `8088`, `8089`, `8090`, ... com ADB e MQTT isolados) e clique em **Salvar**.
    - Se você usa o add-on oficial **Mosquitto broker**, o MQTT é configurado **automaticamente** (`mqtt_auto: true`) e todas as **28 entidades** aparecem sozinhas!
 5. Clique em **Iniciar** e ative **Mostrar na barra lateral** para abrir o painel das 3 lentes + PTZ + áudio direto dentro do Home Assistant!
 6. Adicione os 3 streams localmente via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) e snapshots em `http://127.0.0.1:8088/snapshot/cam0.jpg`.
@@ -346,6 +348,8 @@ docker compose up -d --build
 ---
 
 ## Integração com o Home Assistant
+
+> 📖 **Guia Completo Passo a Passo de Setup no Home Assistant (Add-on + HACS + Múltiplas Câmeras + Card Lovelace + Solução de Problemas):** [docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)
 
 ### Opção A — Integração Nativa via HACS (Recomendado — Cria automaticamente as 3 Câmeras ao Vivo + 28 Controles/Sensores no MESMO dispositivo!)
 Sem precisar de broker MQTT nem configurar Generic Camera manualmente:

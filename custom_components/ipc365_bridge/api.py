@@ -42,10 +42,14 @@ class IPC365BridgeClient:
         self.base_url = normalize_base_url(base_url)
         self.api_token = (api_token or "").strip()
 
-    def _headers(self) -> dict[str, str]:
+    def auth_headers(self) -> dict[str, str]:
+        """Return Authorization header dict if an API token is configured."""
         if self.api_token:
             return {"Authorization": f"Bearer {self.api_token}"}
         return {}
+
+    def _headers(self) -> dict[str, str]:
+        return self.auth_headers()
 
     def stream_url(self, cam_idx: int) -> str:
         """Return the live MPEG-TS stream URL for a camera lens."""
@@ -53,6 +57,10 @@ class IPC365BridgeClient:
         if self.api_token:
             return f"{url}?token={quote(self.api_token, safe='')}"
         return url
+
+    def mjpeg_url(self, cam_idx: int) -> str:
+        """Return the live MJPEG stream URL for a camera lens."""
+        return f"{self.base_url}/mjpeg/cam{cam_idx}"
 
     def snapshot_url(self, cam_idx: int) -> str:
         """Return the JPEG snapshot URL for a camera lens."""

@@ -1,8 +1,10 @@
 # IPC365 3-Lens Camera Bridge — Add-on Documentation
 
+> 📖 **Guia completo passo a passo (Add-on + Integração HACS + Múltiplas Câmeras + Dashboard + Troubleshooting):** [docs/SETUP_HOME_ASSISTANT.md](https://github.com/pedruhb/ipc365-v851se-ha-bridge/blob/main/docs/SETUP_HOME_ASSISTANT.md)
+
 ## Quick Setup (English)
 
-1. Go to the **Configuration** tab and set **`camera_target`** to your camera's local IP (e.g. `192.168.1.50:5555`).
+1. Go to the **Configuration** tab and add your camera(s) under **`cameras`** (`name` + `target`, e.g. `192.168.1.50:5555`).
 2. Start the add-on and click **Open Web UI** (or enable **Show in sidebar**) to watch all 3 lenses live with audio and PTZ controls.
 3. **Recommended — Native Integration (Auto-creates all 3 live cameras + controls + sensors in ONE device!):**
    - Install **IPC365 3-Lens Camera Bridge** via HACS (Custom Repository → Integration: `https://github.com/pedruhb/ipc365-v851se-ha-bridge`) or copy `custom_components/ipc365_bridge` to `/config/custom_components/` and restart Home Assistant.
@@ -34,7 +36,7 @@ cameras:
 
 ## Configuração Rápida (Português)
 
-1. Na aba **Configuração**, informe em **`camera_target`** o IP local da sua câmera (ex.: `192.168.1.50:5555`).
+1. Na aba **Configuração**, adicione sua(s) câmera(s) na lista **`cameras`** (`name` + `target`, ex.: `192.168.1.50:5555`).
 2. Inicie o add-on e clique em **Abrir Interface Web** (ou ative **Mostrar na barra lateral**) para ver as 3 lentes ao vivo com áudio e controle PTZ.
 3. **Recomendado — Integração Nativa (Cria automaticamente as 3 câmeras ao vivo + controles + sensores no MESMO dispositivo!):**
    - Instale a integração **IPC365 3-Lens Camera Bridge** pelo HACS (Repositório Personalizado → Integração: `https://github.com/pedruhb/ipc365-v851se-ha-bridge`) ou copie `custom_components/ipc365_bridge` para `/config/custom_components/` e reinicie o Home Assistant.
@@ -49,7 +51,7 @@ cameras:
      - Snapshots JPEG: `http://127.0.0.1:8088/snapshot/cam0.jpg` (`cam1.jpg`, `cam2.jpg`)
 
 ### Múltiplas Câmeras (2 ou mais câmeras no mesmo Add-on)
-Na aba **Configuração**, adicione suas câmeras na lista **`cameras`** (ou mantenha a 1ª em `camera_target` e coloque as adicionais em `cameras`):
+Na aba **Configuração**, adicione todas as suas câmeras na lista **`cameras`**:
 ```yaml
 cameras:
   - name: "Câmera Frente"

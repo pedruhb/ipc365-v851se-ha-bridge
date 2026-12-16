@@ -1,8 +1,8 @@
 """
 Zero-dependency H.264 Annex-B -> MPEG-TS (188-byte packets) live muxer.
 
-Allows go2rtc (Windows/Linux without FFmpeg!), VLC, and Home Assistant to consume
-/stream/cam0.ts, /stream/cam1.ts, and /stream/cam2.ts natively with minimal latency.
+Allows go2rtc (Windows/Linux without FFmpeg!), VLC, and Home Assistant's
+`stream` (PyAV/FFmpeg) to consume /stream/cam0..2.ts natively with minimal latency.
 """
 
 import struct
@@ -11,6 +11,8 @@ import time
 PAT_PID = 0x0000
 PMT_PID = 0x1000
 VIDEO_PID = 0x0100
+
+H264_AUD = b"\x00\x00\x00\x01\x09\xf0"
 
 
 def _mpeg2_crc32(data: bytes) -> int:
@@ -26,20 +28,18 @@ def _mpeg2_crc32(data: bytes) -> int:
 
 
 def _build_pat_section() -> bytes:
-    body = struct.pack(">BBHHHBBHH",
-        0x00,        # table_id = PAT
-        0xB0,        # section_syntax_indicator(1) + 0 + reserved(11) + length_hi(0)
-        13,          # section_length (9 bytes header/entry + 4 bytes CRC) -- overwritten below
-        0x0001,      # transport_stream_id
-        0xC1,        # version=0, current_next=1
-        0x00,        # section_number
-        0x00,        # last_section_number
-        0x0001,      # program_number = 1
+    sec_len = 5 + 4 + 4  # 13
+    sec = struct.pack(
+        ">BHHBBBHH",
+        0x00,               # table_id = PAT
+        0xB000 | sec_len,
+        0x0001,             # transport_stream_id
+        0xC1,               # version=0, current_next=1
+        0x00,               # section_number
+        0x00,               # last_section_number
+        0x0001,             # program_number = 1
         0xE000 | PMT_PID,
     )
-    # Re-pack cleanly: table_id(1) + syntax/len(2) + tsid(2) + ver(1) + sec(1) + last(1) + prog(2) + pmt_pid(2)
-    sec_len = 5 + 4 + 4  # 13
-    sec = struct.pack(">BH H B B B H H", 0x00, 0xB000 | sec_len, 0x0001, 0xC1, 0x00, 0x00, 0x0001, 0xE000 | PMT_PID)
     crc = _mpeg2_crc32(sec)
     return b"\x00" + sec + struct.pack(">I", crc)
 
@@ -94,12 +94,16 @@ def _encode_pcr(pcr90k: int) -> bytes:
 class MpegTsMuxer:
     """Stateful per-client H.264 Annex-B to MPEG-TS packetizer."""
 
-    def __init__(self):
+    def __init__(self, fps_hint: float = 15.0):
         self.cc_pat = 0
         self.cc_pmt = 0
         self.cc_vid = 0
         self.start_mono = time.monotonic()
+        self.pts_base = 90000  # Start at 1.0s so PCR < PTS and never 0
         self.last_pts = 0
+        self.last_psi_mono = 0.0
+        self.last_pcr_mono = 0.0
+        self.frame_step = max(3000, min(18000, int(round(90000.0 / max(5.0, fps_hint)))))
 
     def _psi_packet(self, pid: int, cc: int, payload: bytes) -> bytes:
         hdr = bytes((0x47, 0x40 | ((pid >> 8) & 0x1F), pid & 0xFF, 0x10 | (cc & 0x0F)))
@@ -108,26 +112,44 @@ class MpegTsMuxer:
 
     def mux_frame(self, annexb_au: bytes, is_keyframe: bool) -> bytes:
         out = bytearray()
+        now = time.monotonic()
 
-        if is_keyframe:
+        # Emit PAT + PMT on every keyframe and at least every 0.5s (ISO 13818-1)
+        if is_keyframe or (now - self.last_psi_mono) >= 0.5:
             out.extend(self._psi_packet(PAT_PID, self.cc_pat, _PAT_PAYLOAD))
             self.cc_pat = (self.cc_pat + 1) & 0x0F
             out.extend(self._psi_packet(PMT_PID, self.cc_pmt, _PMT_PAYLOAD))
             self.cc_pmt = (self.cc_pmt + 1) & 0x0F
+            self.last_psi_mono = now
 
-        pts = int((time.monotonic() - self.start_mono) * 90000)
-        if pts <= self.last_pts:
-            pts = self.last_pts + 3000  # minimum +33ms monotonic step
+        wall_pts = self.pts_base + int((now - self.start_mono) * 90000)
+        if self.last_pts == 0:
+            pts = wall_pts
+        elif wall_pts > self.last_pts + self.frame_step:
+            pts = wall_pts
+        else:
+            pts = self.last_pts + self.frame_step
         self.last_pts = pts
 
-        # Ensure AUD at start of PES access unit for strict MPEG-TS decoders
-        if not annexb_au.startswith(b"\x00\x00\x00\x01\x09"):
-            au_data = b"\x00\x00\x00\x01\x09\xf0" + annexb_au
+        # Strip any trailing AUD appended by ChannelHub so FFmpeg/PyAV never sees
+        # double AUDs inside a single PES packet, then prepend one clean leading AUD.
+        clean_au = annexb_au
+        while clean_au.endswith(H264_AUD):
+            clean_au = clean_au[:-len(H264_AUD)]
+        if not clean_au:
+            return bytes(out)
+
+        if not clean_au.startswith(b"\x00\x00\x00\x01\x09"):
+            au_data = H264_AUD + clean_au
         else:
-            au_data = annexb_au
+            au_data = clean_au
 
         pes_hdr = b"\x00\x00\x01\xe0\x00\x00\x80\x80\x05" + _encode_pts(pts)
         pes = pes_hdr + au_data
+
+        need_pcr = is_keyframe or (now - self.last_pcr_mono) >= 0.08
+        if need_pcr:
+            self.last_pcr_mono = now
 
         off = 0
         total = len(pes)
@@ -137,10 +159,12 @@ class MpegTsMuxer:
             rem = total - off
             pusi = 0x40 if first else 0x00
 
-            if first and is_keyframe:
-                # Include PCR + random_access_indicator in adaptation field (8 bytes total incl. length byte)
-                pcr_bytes = _encode_pcr(pts)
-                af_body = b"\x50" + pcr_bytes  # RAI(0x40) | PCR_flag(0x10)
+            if first and need_pcr:
+                # Include PCR (slightly behind PTS) + optional RAI on keyframes
+                pcr_val = max(0, pts - 4500)
+                pcr_bytes = _encode_pcr(pcr_val)
+                af_flags = 0x50 if is_keyframe else 0x10  # RAI|PCR_flag or PCR_flag
+                af_body = bytes((af_flags,)) + pcr_bytes
                 max_pay = 188 - 4 - 1 - len(af_body)  # 176 bytes
                 if rem < max_pay:
                     stuff = max_pay - rem

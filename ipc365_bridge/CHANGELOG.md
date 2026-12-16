@@ -1,8 +1,10 @@
 # Changelog
 
+## 1.1.1
+- Fixed MPEG-TS live stream demuxing in Home Assistant's `stream` component (removed duplicate trailing H.264 AUD inside PES packets, added periodic PAT/PMT and PCR packets, improved PTS pacing, increased GOP cache to 150 frames, and seeded immediate keyframe delivery on connect).
+
 ## 1.1.0
-- Added **multi-camera support** inside a single Add-on instance via the `cameras` list in Configuration (automatic port assignment `8088`, `8089`, `8090`, ..., isolated per-camera ADB server ports `5037+`, isolated data directories, and unique MQTT topics/node IDs).
-- Full backwards compatibility with existing `camera_target` single-camera configurations.
+- Replaced single `camera_target` / `device_name` options with a clean **`cameras` list** supporting 1 or unlimited cameras inside a single Add-on instance (automatic port assignment `8088`, `8089`, `8090`, ..., isolated per-camera ADB server ports `5037+`, isolated data directories, and unique MQTT topics/node IDs).
 - Companion **HACS Native Home Assistant Integration** (`custom_components/ipc365_bridge`) that auto-creates all 3 live camera entities + 28 controls/sensors per camera device.
 
 ## 1.0.0
