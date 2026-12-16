@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.5
+- Fixed infinite loading in HA Ingress web UI caused by auto-starting 3 MJPEG `<img>` streams on page load (restored default behavior so Ingress loads instantly).
+- Made `tcp_port: 0` go straight to the fixed 2 MB `ADB raw sync` transport without attempting `TCP-TUNNEL`, and added camera log output on tunnel errors.
+
 ## 1.1.4
 - Added **ADB TCP Tunnel (`adb tcp:9000`)** fast transport fallback (`cam_tcp_stream` bound to `127.0.0.1` tunneled over ADB `:5555`) — bypasses VirtualBox/VM Wi-Fi bridge TCP `:9000` stalls automatically (also used immediately when `tcp_port: 0`).
 - Increased ADB raw sync (`CAMERA_CHUNK_SCRIPT`) catch-up threshold from 256 KB to 2 MB (and chunk size to 256 KB) so daytime high-bitrate streams never skip keyframes.

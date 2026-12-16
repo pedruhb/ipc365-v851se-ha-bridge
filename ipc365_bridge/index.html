@@ -1238,10 +1238,6 @@
       }
     }
 
-    if (typeof VideoDecoder === "undefined") {
-      const vm = document.getElementById("videoMode");
-      if (vm && vm.value === "webcodecs") vm.value = "mjpeg";
-    }
     restartPlayers();
     loadHaInfo();
     fetchSensors(true);

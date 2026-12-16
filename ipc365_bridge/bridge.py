@@ -1272,10 +1272,10 @@ class StreamDemuxer:
                             except Exception:
                                 pass
 
-            # 1b) ADB TCP tunnel fast-fallback (runs cam_tcp_stream bound to 127.0.0.1 over ADB :5555)
-            if self.tcp_bin and os.path.isfile(self.tcp_bin) and not self.tcp_host_override:
+            # 1b) ADB TCP tunnel fast-fallback (only when tcp_port > 0 failed on LAN)
+            if self.tcp_port > 0 and self.tcp_bin and os.path.isfile(self.tcp_bin) and not self.tcp_host_override:
                 if self.adb.ensure_connected():
-                    tunnel_port = self.tcp_port if self.tcp_port > 0 else 9000
+                    tunnel_port = self.tcp_port
                     holder_sock = None
                     try:
                         self.status = f"iniciando tunel ADB (:{tunnel_port})..."
@@ -1293,7 +1293,14 @@ class StreamDemuxer:
                             self._force_restart.wait(timeout=0.5)
                         continue
                     except Exception as exc:
+                        cam_log = ""
+                        try:
+                            cam_log = self.adb.shell("tail -n 6 /tmp/cam_tcp.log 2>/dev/null", timeout=3.0, retry=False).strip()
+                        except Exception:
+                            pass
                         log_info(f"[TCP-TUNNEL] Falha ({exc}), usando fallback ADB raw sync...")
+                        if cam_log:
+                            log_info(f"[TCP-TUNNEL] Log da camera (/tmp/cam_tcp.log):\n{cam_log}")
                     finally:
                         if holder_sock:
                             try:
