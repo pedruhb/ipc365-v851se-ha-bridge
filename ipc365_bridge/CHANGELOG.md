@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+- Added **ADB TCP Tunnel (`adb tcp:9000`)** fast transport fallback (`cam_tcp_stream` bound to `127.0.0.1` tunneled over ADB `:5555`) — bypasses VirtualBox/VM Wi-Fi bridge TCP `:9000` stalls automatically (also used immediately when `tcp_port: 0`).
+- Increased ADB raw sync (`CAMERA_CHUNK_SCRIPT`) catch-up threshold from 256 KB to 2 MB (and chunk size to 256 KB) so daytime high-bitrate streams never skip keyframes.
+- Fixed missing `settimeout(None)` on `_serve_mjpeg` and auto-selected MJPEG mode in the web dashboard when `WebCodecs` is unavailable (HTTP Ingress).
+
 ## 1.1.3
 - Fixed FFmpeg MPEG-TS & MJPEG startup timeout (`Error opening stream`) by setting `-probesize 65536 -analyzeduration 500000`, replacing `-use_wallclock_as_timestamps 1` with monotonic `-r <fps>` + `-fflags +genpts+nobuffer+discardcorrupt`, starting MJPEG strictly on an IDR keyframe, and logging FFmpeg stderr diagnostics.
 

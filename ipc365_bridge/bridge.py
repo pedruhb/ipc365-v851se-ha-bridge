@@ -161,8 +161,8 @@ H264_AUD = b"\x00\x00\x00\x01\x09\xf0"
 # Zero-CPU camera-side chunker:
 # - Starts at last 128KB of active .264 file (aligned to 4096)
 # - Polls every 50ms for newly flushed data
-# - Copies up to 128KB (32 x 4KB) into /tmp/.cam_chunk (takes ~1ms in RAM)
-# - Auto-catches up if ever > 256KB behind live edge
+# - Copies up to 256KB (64 x 4KB) into /tmp/.cam_chunk (takes ~2ms in RAM)
+# - Auto-catches up only if > 2MB behind live edge (prevents daytime GOP drops!)
 CAMERA_CHUNK_SCRIPT = (
     'F=""; OFF=0; '
     'while true; do '
@@ -174,11 +174,11 @@ CAMERA_CHUNK_SCRIPT = (
     'BLOCKS=$(( (SZ - 131072) / 4096 )); OFF=$(( BLOCKS * 4096 )); '
     'else OFF=0; fi; fi; '
     'SZ=$(stat -c %s "$F" 2>/dev/null || echo 0); '
-    'if [ $((SZ - OFF)) -gt 262144 ]; then '
-    'BLOCKS=$(( (SZ - 131072) / 4096 )); OFF=$(( BLOCKS * 4096 )); fi; '
+    'if [ $((SZ - OFF)) -gt 2097152 ]; then '
+    'BLOCKS=$(( (SZ - 262144) / 4096 )); OFF=$(( BLOCKS * 4096 )); fi; '
     'if [ "$SZ" -gt "$OFF" ]; then '
     'SKIP=$(( OFF / 4096 )); CNT=$(( (SZ - OFF) / 4096 )); '
-    'if [ "$CNT" -gt 32 ]; then CNT=32; fi; '
+    'if [ "$CNT" -gt 64 ]; then CNT=64; fi; '
     'if [ "$CNT" -gt 0 ]; then '
     'dd if="$F" bs=4096 skip=$SKIP count=$CNT of=/tmp/.cam_chunk 2>/dev/null; '
     'OFF=$(( OFF + CNT * 4096 )); '
@@ -659,6 +659,12 @@ class ADBClient:
         _adb_wire_cmd(sock, "sync:")
         return sock
 
+    def open_tcp_tunnel(self, port: int, timeout: float = 8.0) -> socket.socket:
+        """Opens a direct TCP stream to 127.0.0.1:<port> on the camera tunneled over ADB."""
+        sock = self._open_transport(timeout=timeout)
+        _adb_wire_cmd(sock, f"tcp:{int(port)}")
+        return sock
+
     def get_camera_ip(self) -> str:
         """Returns the IPv4 address of the camera if known from target."""
         if self.target and ":" in self.target:
@@ -1132,6 +1138,57 @@ class StreamDemuxer:
                 except Exception:
                     pass
 
+    def _stream_adb_tcp_tunnel(
+        self,
+        port: int,
+        connect_retries: int = 8,
+        holder_sock: socket.socket = None,
+    ):
+        """Streams cam_tcp_stream (127.0.0.1:<port>) tunneled over ADB :5555 (bypasses LAN/VM TCP issues)."""
+        sock = None
+        last_err = None
+        try:
+            for attempt in range(max(1, connect_retries)):
+                if not self.running or self._force_restart.is_set():
+                    return
+                if holder_sock is not None:
+                    r, _, _ = select.select([holder_sock], [], [], 0)
+                    if r:
+                        msg = holder_sock.recv(512).decode("utf-8", errors="replace").strip()
+                        raise RuntimeError(f"cam_tcp_stream encerrou: {msg or 'EOF'}")
+                try:
+                    sock = self.adb.open_tcp_tunnel(port, timeout=4.0)
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    if attempt + 1 < connect_retries:
+                        time.sleep(0.25)
+            if sock is None:
+                raise ConnectionError(f"Nao abriu tunel ADB tcp:{port} ({last_err})")
+
+            sock.settimeout(3.0)
+            self.transport_mode = "adb_tcp_tunnel"
+            self.status = f"streaming (ADB tunnel :{port})"
+            self.last_data_monotonic = time.monotonic()
+            log_info(f"[TCP-TUNNEL] Streaming ativo via tunel ADB tcp:{port}!")
+
+            while self.running and not self._force_restart.is_set():
+                try:
+                    chunk = sock.recv(32768)
+                except socket.timeout:
+                    if time.monotonic() - self.last_data_monotonic > 12.0:
+                        raise TimeoutError("Watchdog ADB tunnel: 12s sem dados de video")
+                    continue
+                if not chunk:
+                    raise ConnectionError("ADB TCP tunnel encerrou (EOF)")
+                self.feed_bytes(chunk)
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
     def _run_loop(self):
         if self.demo_file:
             self.transport_mode = "demo"
@@ -1207,7 +1264,36 @@ class StreamDemuxer:
                         if tcp_consecutive_fails < 3:
                             self._force_restart.wait(timeout=1.5)
                             continue
-                        log_info("[TCP] Alternando para fallback ADB raw sync (tentara voltar para TCP em 60s)...")
+                        log_info("[TCP] Alternando para fallback ADB (tunel tcp:9000 -> sync)...")
+                    finally:
+                        if holder_sock:
+                            try:
+                                holder_sock.close()
+                            except Exception:
+                                pass
+
+            # 1b) ADB TCP tunnel fast-fallback (runs cam_tcp_stream bound to 127.0.0.1 over ADB :5555)
+            if self.tcp_bin and os.path.isfile(self.tcp_bin) and not self.tcp_host_override:
+                if self.adb.ensure_connected():
+                    tunnel_port = self.tcp_port if self.tcp_port > 0 else 9000
+                    holder_sock = None
+                    try:
+                        self.status = f"iniciando tunel ADB (:{tunnel_port})..."
+                        self.adb.ensure_tcp_binary(self.tcp_bin)
+                        self.camera_allow_ip = "127.0.0.1 (ADB)"
+                        log_info(f"[TCP-TUNNEL] Iniciando /tmp/cam_tcp_stream {tunnel_port} 127.0.0.1 via tunel ADB...")
+                        holder_sock = self.adb.open_interactive_shell(
+                            f"killall cam_tcp_stream 2>/dev/null; exec /tmp/cam_tcp_stream {tunnel_port} 127.0.0.1 2>&1",
+                            timeout=8.0,
+                        )
+                        time.sleep(0.25)
+                        self._reset_stream_state()
+                        self._stream_adb_tcp_tunnel(tunnel_port, connect_retries=8, holder_sock=holder_sock)
+                        if self.running:
+                            self._force_restart.wait(timeout=0.5)
+                        continue
+                    except Exception as exc:
+                        log_info(f"[TCP-TUNNEL] Falha ({exc}), usando fallback ADB raw sync...")
                     finally:
                         if holder_sock:
                             try:
@@ -2124,6 +2210,7 @@ def make_handler(
             if not ffmpeg_path:
                 self._send_json({"error": "ffmpeg nao encontrado no host"}, 503)
                 return
+            self.connection.settimeout(None)
             boundary = b"frame"
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")

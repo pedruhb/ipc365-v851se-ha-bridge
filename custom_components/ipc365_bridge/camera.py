@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import aiohttp
 from aiohttp import web
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
@@ -131,5 +132,6 @@ class IPC365Camera(IPC365Entity, Camera):
         stream_coro = websession.get(
             self.coordinator.client.mjpeg_url(self._cam_idx),
             headers=self.coordinator.client.auth_headers(),
+            timeout=aiohttp.ClientTimeout(total=None, sock_connect=10),
         )
         return await async_aiohttp_proxy_web(self.hass, request, stream_coro)
