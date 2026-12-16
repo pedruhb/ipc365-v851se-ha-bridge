@@ -1,0 +1,23 @@
+services:
+  camera-bridge:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: ipc365-bridge
+    restart: unless-stopped
+    # Host network lets cam_tcp_stream lock port 9000 directly to the host LAN IP
+    network_mode: host
+    environment:
+      - CAMERA_ADB=192.168.1.50:5555
+    volumes:
+      - ./data:/data
+
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    container_name: ipc365-go2rtc
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - camera-bridge
+    volumes:
+      - ../config/go2rtc.yaml:/config/go2rtc.yaml:ro

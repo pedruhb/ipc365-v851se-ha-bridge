@@ -1,0 +1,21 @@
+# Local secrets, state, logs & runtime artifacts (NEVER commit!)
+bridge_config.json
+bridge_state.json
+bridge.log
+bridge.log.*
+run_hidden.vbs
+go2rtc.exe
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.bak

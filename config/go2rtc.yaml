@@ -1,0 +1,29 @@
+# go2rtc configuration — expoe os 3 streams 1080p do bridge como RTSP (:8554) e WebRTC (:1984)
+#
+# Usando os endpoints MPEG-TS (/stream/cam0..2.ts) do bridge.py, o go2rtc no Windows/Linux
+# NAO precisa de FFmpeg instalado para retransmitir o video H.264 1080p!
+#
+# URLs RTSP geradas para o Home Assistant / Frigate:
+#   rtsp://<IP_DO_PC>:8554/cam0   (Lente Principal / PTZ)
+#   rtsp://<IP_DO_PC>:8554/cam1   (Lente 2)
+#   rtsp://<IP_DO_PC>:8554/cam2   (Lente 3)
+#
+# Dica: se rodar o go2rtc na MESMA maquina do bridge.py (127.0.0.1), nao precisa de token.
+# Se rodar o go2rtc dentro do Home Assistant (outra maquina), troque 127.0.0.1 pelo IP do PC
+# e adicione ?token=SEU_TOKEN_DE_BRIDGE_CONFIG_JSON no final de cada URL.
+
+api:
+  listen: ":1984"
+
+rtsp:
+  listen: ":8554"
+
+streams:
+  cam0:
+    - http://127.0.0.1:8088/stream/cam0.ts
+    # Se tiver ffmpeg instalado (ou no go2rtc do Home Assistant OS) e quiser audio junto na cam0:
+    # - ffmpeg:http://127.0.0.1:8088/stream/audio.alaw#input=alaw#raw=-ar 8000 -ac 1#audio=pcma
+  cam1:
+    - http://127.0.0.1:8088/stream/cam1.ts
+  cam2:
+    - http://127.0.0.1:8088/stream/cam2.ts

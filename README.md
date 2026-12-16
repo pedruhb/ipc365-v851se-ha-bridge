@@ -1,0 +1,387 @@
+# IPC365 / Allwinner V851SE — 3-Lens Camera Bridge for Home Assistant
+
+[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)](https://www.python.org/)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-brightgreen)](#)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT%20Auto--Discovery-41BDF5?logo=homeassistant)](#home-assistant-integration)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **Language / Idioma:** [🇺🇸 English](#-english) | [🇧🇷 Português (Brasil)](#-português-brasil)
+
+---
+
+# 🇺🇸 English
+
+## Overview
+
+Many inexpensive **3-lens Wi-Fi PTZ cameras** based on the **Allwinner V851SE** SoC (sold under brands/apps like *IPC365*, *Puwell*, `PC305-B10Y15`, running `zrt_app` / `Daemon_app` on Tina Linux) lock users into proprietary cloud apps — they ship with **no RTSP server and no ONVIF server** compiled in, and automatically revert `/config/cfg.txt` edits via an MD5 integrity check.
+
+However, these cameras expose **ADB over TCP (`5555`)** on the local network and continuously write all **3× 1080p H.264 lenses + G.711 A-law audio** unencrypted to the SD card in a multiplexed `.264` container.
+
+**This project turns that cloud-locked 3-lens camera into a 100% local, zero-cloud, Home Assistant-ready camera — without modifying flash memory or risking a brick:**
+
+- **Zero flash modification:** The tiny ARMv7 C streaming agent (`cam_tcp_stream`, 33 KB static binary) runs strictly in camera RAM (`/tmp/`, `< 200 KB` RAM, `< 0.5%` CPU) and vanishes cleanly on reboot (re-deployed automatically on reconnect).
+- **Direct LAN TCP streaming (`:9000`):** Bypasses ADB's slow 4 KB stop-and-wait bottleneck (~15 ms per 128 KB instead of ~517 ms), with automatic fallback to incremental ADB `sync:RECV`.
+- **Zero Python dependencies:** Pure Python 3 standard library — includes a built-in **MPEG-TS live muxer** (`/stream/cam0..2.ts`, works in `go2rtc`/VLC/Home Assistant **without FFmpeg**), a built-in **MQTT 3.1.1 Home Assistant Auto-Discovery client** (**28 native entities**, including native `zrt_app` motion/alarm events), and a **WebCodecs 0-Buffer** dashboard with **live G.711 A-law WebAudio**, **fullscreen**, and **press-and-hold PTZ** (with 5s hardware safety auto-stop).
+- **Full local hardware control:** Native SPI PTZ (`TMI8150B` on `/dev/spidev3.0`), dimmable White LED (`PWM9`), IR LED (`GPIO 234`), IR-Cut filter (`GPIO 130/138`), and full hardware telemetry (LDR light sensor, SoC temperature, RAM, CPU load, SD storage, active processes).
+- **Hardened for LAN 24/7 use:** Camera port `9000` is automatically IP-locked to the bridge host; remote HTTP API/stream requests require an auto-generated API Token (`localhost` remains friction-free); PTZ rate-limiter, Wi-Fi `GPIO 139` hardware guard, 24/7 ADB self-healing reconnection, and rotating logs.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Camera["IP Camera (Allwinner V851SE / Tina Linux)"]
+        ZRT["zrt_app\n3x 1080p H.264 + G.711A"] -->|writes 128KB blocks| SD["/media/YYYY-MM-DD/*.264"]
+        SD -->|pread / 40ms poll| AGENT["/tmp/cam_tcp_stream (:9000)\n33 KB ARMv7 static, IP-locked"]
+        HW["/dev/spidev3.0 (TMI8150B PTZ)\nPWM9 (LED) • GPIOs (IR/IR-Cut) • GPADC (LDR)"]
+    end
+
+    subgraph Bridge["Camera Bridge (Windows / Linux / Docker — Zero Deps)"]
+        DEMUX["bridge.py\nDemuxer + H.264 AUD + Self-Healing ADB"]
+        TS["ts_muxer.py\nMPEG-TS (.ts)"]
+        MQTT["ha_mqtt.py\nMQTT Auto-Discovery"]
+        UI["index.html\nWebCodecs 0-Buffer UI"]
+    end
+
+    subgraph Clients["Home Assistant & Players"]
+        HA["Home Assistant\n26 Native Entities + 3x Cameras"]
+        GO2["go2rtc (optional)\nRTSP :8554 / WebRTC :1984"]
+        WEB["Browser (Chrome/Edge)\nhttp://localhost:8088"]
+    end
+
+    AGENT -- "Direct LAN TCP :9000\n(IP-locked to Bridge)" --> DEMUX
+    DEMUX <-- "ADB :5555\n(Controls, Sensors & Fallback)" --> HW
+    DEMUX --> TS --> GO2 --> HA
+    DEMUX --> TS --> HA
+    DEMUX <--> MQTT <--> HA
+    DEMUX --> UI --> WEB
+```
+
+---
+
+## Compatible Hardware & Prerequisites
+
+This bridge was reverse-engineered and verified on:
+- **SoC / OS:** Allwinner `V851SE` (ARMv7 Cortex-A7, Tina Linux / OpenWrt musl, Kernel `4.9.191`)
+- **Board / Firmware:** `PC305-B10Y15` / `IPC365` / Puwell (`zrt_app` + `Daemon_app`)
+- **Video:** 3× 1080p H.264 lenses (e.g. 3× H63P sensors) + G.711 A-law 8 kHz mono audio
+- **PTZ Driver:** `TMI8150B` dual stepper driver on `/dev/spidev3.0`
+- **Requirements:**
+  1. Camera connected to your Wi-Fi with **ADB reachable on port `5555`** (`adb connect <CAMERA_IP>:5555`).
+  2. A **microSD card inserted** in the camera with continuous recording enabled (the bridge streams live from the active `.264` file).
+  3. **Python 3.8+** and **ADB** (`Minimal ADB and Fastboot` / `platform-tools` on Windows, or `android-tools-adb` on Linux).
+
+> Deep-dive reverse engineering details (container binary format, TMI8150B SPI register map, GPIOs, why ONVIF resets) are documented in [docs/HARDWARE_NOTES.md](docs/HARDWARE_NOTES.md).
+
+---
+
+## Project Structure
+
+```text
+camera_bridge/                    # Ready-to-add Home Assistant Add-on Repository!
+├── repository.yaml               # Home Assistant Add-on Store repository manifest
+├── ipc365_bridge/                # Home Assistant Add-on (self-contained build context)
+│   ├── config.yaml               # Add-on manifest (Ingress, host_network, mqtt:want, 5 archs)
+│   ├── build.yaml                # Official HA Debian Bookworm multi-arch base images
+│   ├── Dockerfile                # Add-on container (Python 3 + ADB + FFmpeg)
+│   ├── run.sh                    # Reads HA options + auto-discovers Mosquitto MQTT via bashio
+│   ├── icon.png / logo.png       # Add-on Store icon & logo
+│   ├── DOCS.md / CHANGELOG.md    # Shown inside Home Assistant Add-on tabs
+│   ├── bridge.py                 # Main HTTP/API/Stream server + self-healing ADB client
+│   ├── ts_muxer.py               # Pure-Python H.264 Annex-B -> MPEG-TS live muxer
+│   ├── ha_mqtt.py                # Pure-Python MQTT 3.1.1 + HA Auto-Discovery (28 entities)
+│   ├── index.html                # Responsive WebCodecs 0-Buffer + WebAudio + Ingress UI
+│   └── camera_agent/
+│       ├── cam_tcp_stream.c      # Lightweight POSIX C TCP streamer for camera RAM
+│       └── cam_tcp_stream        # Pre-built ARMv7 hard-float musl static binary (33 KB)
+├── config/
+│   ├── go2rtc.yaml               # go2rtc config using native MPEG-TS (no FFmpeg needed)
+│   └── homeassistant_example.yaml# HA go2rtc snippets, Lovelace dashboard card & REST fallback
+├── docker/
+│   ├── Dockerfile                # Standalone Docker image
+│   └── docker-compose.yml        # Standalone Bridge + go2rtc stack (host network)
+├── scripts/
+│   ├── install_go2rtc.bat        # 1-click downloader for official Windows go2rtc.exe
+│   ├── install_autostart.bat     # Registers silent 24/7 Windows Task Scheduler autostart
+│   └── uninstall_autostart.bat   # Removes Windows autostart task
+├── docs/
+│   ├── HARDWARE_NOTES.md         # Reverse-engineering report & hardware register reference
+│   └── screenshots/              # Optional screenshots for your GitHub repo
+├── start.bat                     # Windows 1-click launcher (auto-restart + auto-starts go2rtc.exe)
+├── start.sh                      # Linux / macOS launcher
+├── bridge_config.example.json    # Sample configuration template
+├── .gitignore                    # Protects local tokens, IPs, logs & runtime files
+└── LICENSE                       # MIT License
+```
+
+---
+
+## Quick Start
+
+### Option 1 — Home Assistant Add-on (1-Click, Recommended — No PC Needed!)
+Run the bridge **directly inside Home Assistant OS / Supervised 24/7**:
+
+1. In Home Assistant, go to **Settings → Add-ons → Add-on Store → ⋮ (top right) → Repositories**.
+2. Paste this repository URL (`https://github.com/YOUR_USERNAME/ipc365-v851se-ha-bridge`) and click **Add**.
+3. Refresh the store, select **IPC365 3-Lens Camera Bridge**, and click **Install**.
+4. In the **Configuration** tab, set **`camera_target`** to your camera IP (e.g. `192.168.1.50:5555`) and click **Save**.
+   - If you use the official **Mosquitto broker** add-on, MQTT credentials are **auto-discovered** (`mqtt_auto: true`) and all **28 entities** appear automatically!
+5. Click **Start** and enable **Show in sidebar** to open the 3-lens live dashboard + PTZ + audio right inside Home Assistant!
+6. Add the 3 live streams locally via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) and snapshots via `http://127.0.0.1:8088/snapshot/cam0.jpg`.
+
+### Option 2 — Windows (Native)
+1. Ensure ADB is installed (e.g. `Minimal ADB and Fastboot` or `platform-tools` — auto-detected by `bridge.py`).
+2. Connect once to your camera:
+   ```cmd
+   adb connect 192.168.1.50:5555
+   ```
+3. Double-click **`start.bat`** (or pass the IP directly: `start.bat 192.168.1.50`).
+4. Open **`http://localhost:8088/`** in Chrome or Edge — all 3 lenses open immediately via native **WebCodecs H.264** (`0-Buffer` mode).
+5. *(Optional — RTSP/WebRTC/Snapshots on Windows without FFmpeg)*: Run **`scripts\install_go2rtc.bat`** (downloads official `go2rtc.exe` in 1 click) — `start.bat` launches it automatically using `config/go2rtc.yaml` (`rtsp://<PC_IP>:8554/cam0..2`).
+6. *(Optional — 24/7 background startup)*: Run **`scripts\install_autostart.bat`** so the bridge starts silently every time Windows boots.
+
+### Option 3 — Linux / macOS
+```bash
+sudo apt install -y adb python3   # Debian/Ubuntu
+chmod +x start.sh
+./start.sh 192.168.1.50:5555
+```
+
+### Option 4 — Standalone Docker (Linux host)
+```bash
+cd docker
+# Edit CAMERA_ADB in docker-compose.yml with your camera IP:5555
+mkdir -p data && cp ../bridge_config.example.json data/bridge_config.json
+docker compose up -d --build
+```
+
+---
+
+## Home Assistant Integration
+
+### Step 1 — Controls & Sensors via MQTT Auto-Discovery (Zero YAML!)
+1. Open **`http://localhost:8088/`** on the bridge host.
+2. In the **Home Assistant, MQTT & Security** card:
+   - Enter your Mosquitto Broker IP (usually your Home Assistant IP), port (`1883`), username, and password.
+   - Check **Ativar MQTT** and click **Salvar & Conectar MQTT**.
+3. The device **"Câmera 3 Lentes IPC365"** automatically appears under **Settings → Devices & Services → MQTT** with **28 native entities**:
+   - **Light (0–100% dimmer):** White LED (`PWM9`)
+   - **Switch:** Infrared LED (`GPIO 234`)
+   - **Select:** IR-Cut Filter (`Dia (Colorido)` / `Noite (IR)`)
+   - **Buttons:** PTZ Up, Down, Left, Right, Stop, Restart `zrt_app`, Reconnect ADB
+   - **Numbers:** PTZ Steps (`50–1000`), PTZ Speed (`1–10`)
+   - **Sensors & Binary Sensors:** Motion / Alarm (`zrt_app` log), Last Motion Event, LDR Light Level, SoC Temperature, Available RAM, RAM Usage %, CPU Load, SD Usage %, FPS (Cam 0 / 1 / 2), Video Transport, Uptime, Camera Online, Stream Active, Dark Environment (`LDR < 900`).
+
+### Step 2 — 3× Live Video Streams
+Click **Copiar `cam0.ts` / `cam1.ts` / `cam2.ts`** in the dashboard (URLs come pre-filled with your LAN IP and API Token):
+
+- **Home Assistant built-in `go2rtc` / WebRTC Camera:**
+  ```yaml
+  streams:
+    cam_rua_0:
+      - http://<BRIDGE_IP>:8088/stream/cam0.ts?token=<API_TOKEN>
+      - ffmpeg:http://<BRIDGE_IP>:8088/stream/audio.alaw?token=<API_TOKEN>#input=alaw#raw=-ar 8000 -ac 1#audio=pcma
+    cam_rua_1:
+      - http://<BRIDGE_IP>:8088/stream/cam1.ts?token=<API_TOKEN>
+    cam_rua_2:
+      - http://<BRIDGE_IP>:8088/stream/cam2.ts?token=<API_TOKEN>
+  ```
+- **Home Assistant Generic Camera (no add-on required):**
+  Use `http://<BRIDGE_IP>:8088/stream/cam0.ts?token=<API_TOKEN>` (or `rtsp://<BRIDGE_IP>:8554/cam0` if running `go2rtc`).
+- See [config/homeassistant_example.yaml](config/homeassistant_example.yaml) for a ready-to-paste **Lovelace Dashboard Card** (3 live lenses + PTZ pad + controls) and a **REST-only** alternative if you don't use MQTT.
+
+---
+
+## Security Model
+
+1. **Camera TCP `:9000` IP-Lock (Automatic):** `bridge.py` automatically detects its own LAN IP facing the camera and starts `/tmp/cam_tcp_stream 9000 <BRIDGE_LAN_IP>`. Any connection attempt from another LAN device is immediately rejected without disrupting the active stream.
+2. **Automatic API Token (`bridge_config.json`):** A random 32-hex API token is generated automatically on first launch.
+   - Requests from `localhost` (`127.0.0.1` / `::1`) work directly without friction.
+   - All remote LAN requests must provide `Authorization: Bearer <token>`, `X-API-Key: <token>`, or `?token=<token>` (returns `401 Unauthorized` otherwise).
+3. **Optional IP Allowlist (`allow_ips`):** In `bridge_config.json`, you may restrict access to specific IPs or CIDRs (e.g., `["192.168.1.10"]` for Home Assistant only).
+4. **Hardware Guards:** `GPIO 139` (Wi-Fi power/enable) is permanently blocked; raw `/api/gpio` is blocked for remote clients by default; PTZ commands are serialized with a mutex and 250 ms rate limit.
+5. **Network Best Practices:** Assign static DHCP leases to both the camera and bridge host, keep them on your private/IoT VLAN, and **never** port-forward ports `5555` (ADB), `8088`, or `9000` to the internet.
+
+---
+
+## REST API Reference
+
+| Endpoint | Method | Description |
+| :--- | :---: | :--- |
+| `/` | `GET` | Interactive WebCodecs dashboard (3× live video + controls + sensors + MQTT config) |
+| `/health` | `GET` | Lightweight health check JSON (unauthenticated for uptime monitors) |
+| `/api/sensors` | `GET` | Full camera telemetry (LDR, PWM9, GPIOs, temps, RAM, CPU, SD, streams, ADB, MQTT) |
+| `/api/streams` | `GET` | Per-channel FPS, bitrate, keyframes, active transport mode |
+| `/api/ha_info` | `GET` | Ready-to-copy LAN URLs, security info & MQTT status |
+| `/stream/cam0.ts` (`cam1`, `cam2`) | `GET` | Live 1080p H.264 inside MPEG-TS (`video/mp2t` — works without FFmpeg!) |
+| `/stream/cam0.h264` (`cam1`, `cam2`) | `GET` | Raw H.264 Annex-B 1080p stream with AUD framing |
+| `/stream/audio.alaw` | `GET` | Raw G.711 A-law audio stream (`8 kHz`, mono) |
+| `/mjpeg/cam0` (`cam1`, `cam2`) | `GET` | MJPEG stream (requires optional `ffmpeg` on host) |
+| `/snapshot/cam0.jpg` (`cam1`, `cam2`) | `GET` | JPEG snapshot from latest keyframe (requires optional `ffmpeg` on host) |
+| `/api/led` | `POST` | `{"percent": 0..100}` — White LED dimmer (`PWM9`) |
+| `/api/ir` | `POST` | `{"on": true\|false}` — Infrared LED (`GPIO 234`) |
+| `/api/ircut` | `POST` | `{"day": true\|false}` — IR-Cut mechanical filter (`GPIO 130/138`) |
+| `/api/ptz` | `POST` | `{"dir": "up\|down\|left\|right\|stop", "steps": 200, "speed": 4, "hold": false}` (`hold: true` has 5s auto-stop safety) |
+| `/api/adb/reconnect` | `POST` | `{"target": "IP:5555", "hard": false}` — Force ADB reconnect / server reset |
+| `/api/camera/restart_app` | `POST` | Restarts `zrt_app` cleanly without rebooting camera |
+| `/api/camera/reboot` | `POST` | `{"confirm": "yes"}` — Reboots camera |
+
+---
+
+## Rebuilding `cam_tcp_stream` from Source (Optional)
+
+A pre-compiled 33 KB static ARMv7 binary is already included in `camera_agent/cam_tcp_stream`. To rebuild it yourself using Docker:
+
+```bash
+docker run --rm --platform linux/arm/v7 \
+  -v "$(pwd)/ipc365_bridge/camera_agent:/work" -w /work alpine:3.20 \
+  sh -c "apk add --no-cache gcc musl-dev && gcc -O2 -static -s cam_tcp_stream.c -o cam_tcp_stream"
+```
+
+---
+
+## Troubleshooting
+
+- **No video / 0 fps:** Make sure a formatted microSD card is inserted and recording is active on the camera (`/media/202*/*.264` growing).
+- **Lower FPS at night (~5–6 fps):** The stock firmware sets `super_Starlight_NightVision.limit_fps 5` in `/config/cfg.txt` when dark; daytime runs at full native FPS (~12–15 fps per lens).
+- **Latency:** Because `zrt_app` flushes `.264` data in 128 KB blocks, the physical latency floor is ~1.5–2.5 seconds (compared to ~10+ seconds over raw ADB shell). Keep **0-Buffer** checked in the web dashboard for minimum delay.
+- **PTZ axes inverted on another board revision:** Use the **Inverter Pan/Tilt** checkbox or check the register mapping in `build_ptz_spi_command()` inside `bridge.py`.
+
+---
+---
+
+# 🇧🇷 Português (Brasil)
+
+## Visão Geral
+
+Muitas câmeras Wi-Fi PTZ baratas de **3 lentes** baseadas no processador **Allwinner V851SE** (vendidas com apps como *IPC365*, *Puwell*, placa `PC305-B10Y15`, rodando `zrt_app` / `Daemon_app` em Tina Linux) prendem o usuário à nuvem proprietária — elas **não possuem servidor RTSP nem ONVIF** compilado no firmware e revertem alterações manuais no `/config/cfg.txt` por validação de MD5.
+
+Por outro lado, essas câmeras deixam o **ADB aberto na rede (`porta 5555`)** e gravam continuamente as **3 lentes 1080p H.264 + áudio G.711 A-law** sem criptografia no cartão SD dentro de um container `.264` multiplexado.
+
+**Este projeto libera 100% da câmera localmente para o Home Assistant — sem modificar a memória flash e sem risco de brick:**
+
+- **Zero alteração na flash:** O agente em C (`cam_tcp_stream`, binário ARMv7 estático de 33 KB) roda apenas na **RAM (`/tmp/`)** da câmera (`< 200 KB` RAM e `< 0,5%` CPU) e desaparece limpo se a câmera reiniciar (o bridge reenvia automaticamente ao reconectar).
+- **Streaming direto TCP LAN (`:9000`):** Elimina o gargalo de 4 KB do ADB (~15 ms por bloco de 128 KB em vez de ~517 ms), com fallback automático para `ADB sync:RECV` se necessário.
+- **Zero dependências Python:** Apenas biblioteca padrão do Python 3 — já inclui **muxer MPEG-TS nativo** (`/stream/cam0..2.ts`, funciona no `go2rtc`/VLC/Home Assistant **sem precisar de FFmpeg**), cliente **MQTT 3.1.1 com Auto-Discovery para Home Assistant** (**28 entidades nativas**, incluindo sensor de movimento do `zrt_app`) e painel web **WebCodecs 0-Buffer** com **áudio ao vivo (WebAudio)**, **tela cheia (`⛶`)** e **PTZ segurar-para-mover** (com trava de segurança de 5s).
+- **Controle completo de hardware local:** PTZ nativo via SPI (`TMI8150B` em `/dev/spidev3.0`), LED Branco dimmer (`PWM9`), LED Infravermelho (`GPIO 234`), filtro IR-Cut (`GPIO 130/138`) e telemetria completa (LDR, temperatura do SoC, RAM, CPU Load, cartão SD, processos).
+- **Blindado para rodar 24/7 na LAN:** Porta `9000` da câmera travada automaticamente apenas para o IP do PC do bridge; acessos HTTP externos exigem Token de API gerado automaticamente (`localhost` liberado no seu PC); rate-limit no motor PTZ, proteção permanente do `GPIO 139` (Wi-Fi), reconexão automática ADB 24/7 e logs rotativos.
+
+---
+
+## Hardware Compatível e Pré-requisitos
+
+Testado e validado em:
+- **SoC / OS:** Allwinner `V851SE` (ARMv7 Cortex-A7, Tina Linux / OpenWrt musl, Kernel `4.9.191`)
+- **Placa / Firmware:** `PC305-B10Y15` / `IPC365` / Puwell (`zrt_app` + `Daemon_app`)
+- **Vídeo:** 3 lentes 1080p H.264 (3× sensores H63P) + áudio G.711 A-law 8 kHz mono
+- **Motor PTZ:** Driver duplo de passo `TMI8150B` em `/dev/spidev3.0`
+- **Requisitos:**
+  1. Câmera no Wi-Fi com **ADB acessível na porta `5555`** (`adb connect <IP_DA_CAMERA>:5555`).
+  2. **Cartão microSD inserido** com gravação ativa na câmera (o bridge lê ao vivo do arquivo `.264` em gravação).
+  3. **Python 3.8+** e **ADB** (`Minimal ADB and Fastboot` / `platform-tools` no Windows, ou `android-tools-adb` no Linux).
+
+> Todos os detalhes técnicos da engenharia reversa (formato binário do `.264`, registradores SPI do `TMI8150B`, GPIOs, bloqueio do ONVIF) estão em [docs/HARDWARE_NOTES.md](docs/HARDWARE_NOTES.md).
+
+---
+
+## Como Usar (Início Rápido)
+
+### Opção 1 — Add-on do Home Assistant (1 Clique, Recomendado — Sem precisar de PC ligado!)
+Rode o bridge **direto dentro do Home Assistant OS / Supervised 24/7**:
+
+1. No Home Assistant, vá em **Configurações → Add-ons → Loja de Add-ons → ⋮ (canto superior direito) → Repositórios**.
+2. Cole a URL deste repositório no GitHub (`https://github.com/SEU_USUARIO/ipc365-v851se-ha-bridge`) e clique em **Adicionar**.
+3. Atualize a loja, clique em **IPC365 3-Lens Camera Bridge** e clique em **Instalar**.
+4. Na aba **Configuração**, informe em **`camera_target`** o IP da câmera (ex.: `192.168.1.50:5555`) e clique em **Salvar**.
+   - Se você usa o add-on oficial **Mosquitto broker**, o MQTT é configurado **automaticamente** (`mqtt_auto: true`) e todas as **28 entidades** aparecem sozinhas!
+5. Clique em **Iniciar** e ative **Mostrar na barra lateral** para abrir o painel das 3 lentes + PTZ + áudio direto dentro do Home Assistant!
+6. Adicione os 3 streams localmente via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) e snapshots em `http://127.0.0.1:8088/snapshot/cam0.jpg`.
+
+### Opção 2 — Windows (Nativo)
+1. Garanta que o ADB esteja instalado (`Minimal ADB and Fastboot` ou `platform-tools` — detectado automaticamente).
+2. Conecte uma vez na câmera:
+   ```cmd
+   adb connect 192.168.1.50:5555
+   ```
+3. Execute **`start.bat`** (ou passe o IP: `start.bat 192.168.1.50`).
+4. Abra **`http://localhost:8088/`** no Chrome ou Edge — as 3 câmeras já abrem ao vivo em **WebCodecs H.264 (`0-Buffer`)**.
+5. *(Opcional — RTSP/WebRTC/Snapshots no Windows sem FFmpeg)*: Execute **`scripts\install_go2rtc.bat`** (baixa o `go2rtc.exe` oficial em 1 clique) — o `start.bat` inicia ele automaticamente usando `config/go2rtc.yaml` (`rtsp://<IP_DO_PC>:8554/cam0..2`).
+6. *(Opcional — Rodar 24/7 automático ao ligar o Windows)*: Execute **`scripts\install_autostart.bat`**. Para remover depois, execute `scripts\uninstall_autostart.bat`.
+
+### Linux / macOS
+```bash
+sudo apt install -y adb python3
+chmod +x start.sh
+./start.sh 192.168.1.50:5555
+```
+
+### Docker (Host Linux)
+```bash
+cd docker
+# Edite CAMERA_ADB em docker-compose.yml com o IP:5555 da câmera
+mkdir -p data && cp ../bridge_config.example.json data/bridge_config.json
+docker compose up -d --build
+```
+
+---
+
+## Integração com o Home Assistant
+
+### Passo 1 — Controles e Sensores via MQTT Auto-Discovery (Sem escrever YAML!)
+1. Abra **`http://localhost:8088/`** no PC onde roda o bridge.
+2. No card **Home Assistant, MQTT & Segurança**:
+   - Informe o IP do seu broker Mosquitto (normalmente o mesmo IP do Home Assistant), porta (`1883`), usuário e senha.
+   - Marque **Ativar MQTT** e clique em **Salvar & Conectar MQTT**.
+3. O dispositivo **"Câmera 3 Lentes IPC365"** aparece automaticamente em **Configurações → Dispositivos e Serviços → MQTT** com **28 entidades prontas**:
+   - **Luz (dimmer 0–100%):** LED Branco (`PWM9`)
+   - **Switch:** LED Infravermelho (`GPIO 234`)
+   - **Select:** Filtro IR-Cut (`Dia (Colorido)` / `Noite (IR)`)
+   - **Botões:** PTZ Cima, Baixo, Esquerda, Direita, Parar, Reiniciar `zrt_app`, Reconectar ADB
+   - **Números:** PTZ Passos (`50–1000`), PTZ Velocidade (`1–10`)
+   - **Sensores & Binários:** Movimento / Alarme (`zrt_app`), Último Evento de Movimento, Luminosidade LDR, Temperatura SoC, RAM Disponível, Uso de RAM %, CPU Load, SD Usado %, FPS (Cam 0 / 1 / 2), Transporte de Vídeo, Uptime, Câmera Online, Stream Ativo, Ambiente Escuro (`LDR < 900`).
+
+### Passo 2 — Vídeo das 3 Lentes no Home Assistant
+No mesmo card do painel, clique para copiar **`cam0.ts` / `cam1.ts` / `cam2.ts`** (já vêm com o IP do seu PC e o Token):
+
+- **No `go2rtc` do Home Assistant (ou WebRTC Camera):**
+  ```yaml
+  streams:
+    cam_rua_0:
+      - http://<IP_DO_PC>:8088/stream/cam0.ts?token=<SEU_TOKEN>
+      - ffmpeg:http://<IP_DO_PC>:8088/stream/audio.alaw?token=<SEU_TOKEN>#input=alaw#raw=-ar 8000 -ac 1#audio=pcma
+    cam_rua_1:
+      - http://<IP_DO_PC>:8088/stream/cam1.ts?token=<SEU_TOKEN>
+    cam_rua_2:
+      - http://<IP_DO_PC>:8088/stream/cam2.ts?token=<SEU_TOKEN>
+  ```
+- **Ou direto em Generic Camera (sem add-on extra):**
+  Use `http://<IP_DO_PC>:8088/stream/cam0.ts?token=<SEU_TOKEN>` (ou `rtsp://<IP_DO_PC>:8554/cam0` se rodar `go2rtc`).
+- Veja em [config/homeassistant_example.yaml](config/homeassistant_example.yaml) um **Card Lovelace pronto** (3 câmeras + controle PTZ + LED/IR/sensores) e a alternativa via REST caso não use MQTT.
+
+---
+
+## Segurança e Recomendações de Rede
+
+1. **Bloqueio automático por IP na câmera (`:9000`):** O `bridge.py` detecta sozinho o IP do PC na LAN e inicia `/tmp/cam_tcp_stream 9000 <IP_DO_PC>`. Qualquer outro dispositivo tentando conectar na porta `9000` é recusado sem interromper o stream.
+2. **Token de API automático (`bridge_config.json`):** Gerado na primeira execução.
+   - Acessos via `localhost` no PC do bridge são liberados automaticamente.
+   - Acessos externos na LAN exigem `Authorization: Bearer <token>`, `X-API-Key: <token>` ou `?token=<token>`.
+3. **Allowlist opcional (`allow_ips`):** Você pode listar apenas o IP do Home Assistant em `bridge_config.json` (ex.: `["192.168.1.10"]`).
+4. **Proteções de hardware:** `GPIO 139` (Wi-Fi) bloqueado permanentemente; `/api/gpio` cru bloqueado para acessos remotos; PTZ com mutex e intervalo mínimo de 250 ms.
+5. **Boas práticas no roteador:** Fixe o IP da câmera e do PC por reserva DHCP e **nunca** exponha as portas `5555` (ADB), `8088` ou `9000` para a internet.
+
+---
+
+## Solução de Problemas
+
+- **Sem imagem / 0 fps:** Confirme se há um cartão microSD inserido e gravando arquivos `.264` em `/media/202*`.
+- **FPS menor à noite (~5–6 fps):** O firmware original ativa `super_Starlight_NightVision.limit_fps 5` no escuro; de dia o FPS volta ao normal (~12–15 fps por lente).
+- **Atraso (delay):** Como o `zrt_app` grava no cartão SD em blocos de 128 KB, o piso físico de latência é ~1,5–2,5 s. Deixe a opção **0-Buffer** marcada no painel web para o menor atraso possível.
+- **Eixos PTZ invertidos em outra revisão de placa:** Use a opção **Inverter Pan/Tilt** ou ajuste o mapeamento em `build_ptz_spi_command()` no `bridge.py`.
+
+---
+
+## License / Licença
+
+Released under the [MIT License](LICENSE). Contributions and PRs for other Allwinner / Puwell / IPC365 board revisions are welcome!

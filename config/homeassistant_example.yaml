@@ -1,0 +1,158 @@
+# =============================================================================
+# Integracao Completa no Home Assistant (IPC365 / Allwinner V851SE 3 Lentes)
+# =============================================================================
+#
+# CAMINHO RECOMENDADO (Mais facil e 100% nativo):
+# -----------------------------------------------------------------------------
+# 1) CONTROLES E SENSORES VIA MQTT AUTO-DISCOVERY (ZERO YAML!):
+#    - Abra http://localhost:8088/ no seu PC.
+#    - No card "Home Assistant, MQTT & Seguranca", informe o IP do seu Mosquitto
+#      (o mesmo IP do Home Assistant), usuario/senha, marque "Ativar MQTT" e clique
+#      em "Salvar & Conectar MQTT".
+#    - Pronto! A camera aparece automaticamente em:
+#      Configuracoes -> Dispositivos e Servicos -> MQTT -> "Câmera 3 Lentes IPC365"
+#      com LED dimmer, IR, IR-Cut, botoes PTZ, passos/velocidade e todos os sensores!
+#
+# 2) VIDEO DAS 3 LENTES NO HOME ASSISTANT (escolha A ou B):
+#    A) Usando o go2rtc do proprio Home Assistant (ou add-on go2rtc / WebRTC Camera):
+#       Cole no go2rtc.yaml do Home Assistant (substitua IP_DO_PC e SEU_TOKEN):
+#
+#       streams:
+#         cam_rua_0:
+#           - http://IP_DO_PC:8088/stream/cam0.ts?token=SEU_TOKEN
+#           - ffmpeg:http://IP_DO_PC:8088/stream/audio.alaw?token=SEU_TOKEN#input=alaw#raw=-ar 8000 -ac 1#audio=pcma
+#         cam_rua_1:
+#           - http://IP_DO_PC:8088/stream/cam1.ts?token=SEU_TOKEN
+#         cam_rua_2:
+#           - http://IP_DO_PC:8088/stream/cam2.ts?token=SEU_TOKEN
+#
+#    B) Ou usando Generic Camera direto (sem add-on extra):
+#       Configuracoes -> Dispositivos e Servicos -> Adicionar -> "Generic Camera"
+#       Stream Source URL:
+#         - http://IP_DO_PC:8088/stream/cam0.ts?token=SEU_TOKEN  (ou rtsp://IP_DO_PC:8554/cam0 se rodar go2rtc.exe)
+#         - http://IP_DO_PC:8088/stream/cam1.ts?token=SEU_TOKEN
+#         - http://IP_DO_PC:8088/stream/cam2.ts?token=SEU_TOKEN
+#
+# =============================================================================
+# CARD DE PAINEL LOVELACE PRONTO (cole em um cartao Manual no seu Dashboard HA)
+# =============================================================================
+# type: vertical-stack
+# cards:
+#   - type: picture-entity
+#     entity: camera.cam_rua_0
+#     camera_view: live
+#     name: "Câmera Principal (PTZ)"
+#   - type: horizontal-stack
+#     cards:
+#       - type: picture-entity
+#         entity: camera.cam_rua_1
+#         camera_view: live
+#         name: "Lente 2"
+#       - type: picture-entity
+#         entity: camera.cam_rua_2
+#         camera_view: live
+#         name: "Lente 3"
+#   - type: grid
+#     columns: 3
+#     square: false
+#     cards:
+#       - type: button
+#         name: "Esquerda"
+#         icon: mdi:arrow-left-bold
+#         tap_action: { action: call-service, service: button.press, target: { entity_id: button.camera_3_lentes_ipc365_ptz_esquerda } }
+#       - type: button
+#         name: "Cima"
+#         icon: mdi:arrow-up-bold
+#         tap_action: { action: call-service, service: button.press, target: { entity_id: button.camera_3_lentes_ipc365_ptz_cima } }
+#       - type: button
+#         name: "Direita"
+#         icon: mdi:arrow-right-bold
+#         tap_action: { action: call-service, service: button.press, target: { entity_id: button.camera_3_lentes_ipc365_ptz_direita } }
+#       - type: button
+#         name: "Parar"
+#         icon: mdi:stop-circle
+#         tap_action: { action: call-service, service: button.press, target: { entity_id: button.camera_3_lentes_ipc365_ptz_parar } }
+#       - type: button
+#         name: "Baixo"
+#         icon: mdi:arrow-down-bold
+#         tap_action: { action: call-service, service: button.press, target: { entity_id: button.camera_3_lentes_ipc365_ptz_baixo } }
+#       - type: button
+#         name: "IR"
+#         icon: mdi:led-on
+#         tap_action: { action: toggle, entity: switch.camera_3_lentes_ipc365_led_infravermelho_ir }
+#   - type: entities
+#     entities:
+#       - entity: light.camera_3_lentes_ipc365_led_branco
+#       - entity: select.camera_3_lentes_ipc365_filtro_ir_cut
+#       - entity: sensor.camera_3_lentes_ipc365_luminosidade_ldr
+#       - entity: sensor.camera_3_lentes_ipc365_temperatura_soc
+#       - entity: binary_sensor.camera_3_lentes_ipc365_camera_conectada_adb
+
+# =============================================================================
+# ALTERNATIVA SEM MQTT: Integracao via REST (com Token de Seguranca)
+# Substitua IP_DO_PC e SEU_TOKEN (copiado do painel ou de bridge_config.json)
+# =============================================================================
+rest:
+  - resource: http://IP_DO_PC:8088/api/sensors
+    scan_interval: 10
+    headers:
+      Authorization: "Bearer SEU_TOKEN"
+    sensor:
+      - name: "Camera Rua Luminosidade LDR"
+        value_template: "{{ value_json.ldr.raw }}"
+        unit_of_measurement: "raw"
+      - name: "Camera Rua Temperatura SoC"
+        value_template: "{{ value_json.thermal_c.thermal_zone0 | default(0) }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+      - name: "Camera Rua LED Branco"
+        value_template: "{{ value_json.pwm9_white_led.percent }}"
+        unit_of_measurement: "%"
+      - name: "Camera Rua RAM Disponivel"
+        value_template: "{{ (value_json.memory_kb.MemAvailable | float / 1024) | round(1) }}"
+        unit_of_measurement: "MB"
+      - name: "Camera Rua SD Usado"
+        value_template: "{{ value_json.storage['/media'].use_pct | replace('%','') }}"
+        unit_of_measurement: "%"
+      - name: "Camera Rua FPS Cam0"
+        value_template: "{{ value_json.streams.channels.cam0.fps }}"
+        unit_of_measurement: "fps"
+    binary_sensor:
+      - name: "Camera Rua Online"
+        value_template: "{{ value_json.connected }}"
+        device_class: connectivity
+      - name: "Camera Rua IR Ligado"
+        value_template: "{{ value_json.ir_led }}"
+
+rest_command:
+  cam_rua_led:
+    url: "http://IP_DO_PC:8088/api/led"
+    method: POST
+    headers:
+      Authorization: "Bearer SEU_TOKEN"
+    content_type: "application/json"
+    payload: '{"percent": {{ percent | default(0) }}}'
+
+  cam_rua_ir:
+    url: "http://IP_DO_PC:8088/api/ir"
+    method: POST
+    headers:
+      Authorization: "Bearer SEU_TOKEN"
+    content_type: "application/json"
+    payload: '{"on": {{ on | default(false) | tojson }}}'
+
+  cam_rua_ircut:
+    url: "http://IP_DO_PC:8088/api/ircut"
+    method: POST
+    headers:
+      Authorization: "Bearer SEU_TOKEN"
+    content_type: "application/json"
+    payload: '{"day": {{ day | default(true) | tojson }}}'
+
+  cam_rua_ptz:
+    url: "http://IP_DO_PC:8088/api/ptz"
+    method: POST
+    headers:
+      Authorization: "Bearer SEU_TOKEN"
+    content_type: "application/json"
+    payload: '{"dir": "{{ dir }}", "steps": {{ steps | default(200) }}, "speed": {{ speed | default(4) }}}'

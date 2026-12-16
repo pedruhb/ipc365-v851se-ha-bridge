@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPC365 / V851SE — Painel de Teste, Streams & Sensores</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: #0b1220;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: #86efac; border-color: #166534; background: #052e16; }
+    .badge.err { color: #fca5a5; border-color: #7f1d1d; background: #450a0a; }
+    .badge.warn { color: #fde68a; border-color: #854d0e; background: #422006; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, button, input[type="number"], input[type="text"] {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    input[type="text"] { cursor: text; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #0369a1; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    button.danger { background: #991b1b; border-color: #b91c1c; color: #fff; }
+    button.active { background: #15803d; border-color: #22c55e; color: #fff; }
+
+    main { padding: 16px 20px 32px; max-width: 1550px; margin: 0 auto; }
+
+    .cams-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .cam-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .cam-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--card-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+    .cam-stage {
+      position: relative;
+      background: #000;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .cam-stage canvas, .cam-stage img, .cam-stage iframe {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border: 0;
+      display: block;
+    }
+    .cam-overlay {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 0.74rem;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+    .cam-foot {
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--card-2);
+      border-top: 1px solid var(--border);
+    }
+    .cam-foot code { color: var(--accent); word-break: break-all; }
+
+    .panels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+      color: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-group { margin-bottom: 14px; }
+    .ctrl-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 64px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 6px;
+      justify-content: center;
+      margin: 10px 0;
+    }
+    .dpad button { font-weight: 600; }
+
+    .kv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    .kv-table tr { border-bottom: 1px solid rgba(51, 65, 85, 0.55); }
+    .kv-table td { padding: 5px 4px; vertical-align: middle; }
+    .kv-table td:first-child { color: var(--muted); width: 46%; }
+    .kv-table td:last-child { text-align: right; font-family: ui-monospace, Consolas, monospace; }
+
+    .bar-bg {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+      border: 1px solid var(--border);
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    .gpio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .gpio-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+    }
+    .log-box {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      height: 150px;
+      overflow-y: auto;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      <span>IPC365 / V851SE Bridge</span>
+      <span id="connBadge" class="badge">Conectando...</span>
+      <span id="streamBadge" class="badge">Stream: ...</span>
+    </h1>
+    <div class="toolbar">
+      <input id="adbTargetInput" type="text" placeholder="IP:5555 (ex: 192.168.1.50:5555)" style="width:190px;" />
+      <button onclick="reconnectAdb(false)">Reconectar ADB</button>
+      <button class="danger" title="Reinicia servidor ADB local (kill-server + start-server)" onclick="reconnectAdb(true)">Reset ADB</button>
+      <label style="font-size:0.8rem;color:var(--muted);">Vídeo:</label>
+      <select id="videoMode">
+        <option value="webcodecs">WebCodecs H.264 (Nativo no navegador)</option>
+        <option value="mjpeg">MJPEG (via FFmpeg do host)</option>
+        <option value="go2rtc">go2rtc WebRTC/MSE (porta 1984)</option>
+        <option value="off">Pausado (só sensores/controles)</option>
+      </select>
+      <label title="Desenha cada frame imediatamente sem fila de suavização (menor atraso possível)" style="display:flex;align-items:center;gap:4px;font-size:0.78rem;color:var(--muted);cursor:pointer;">
+        <input id="zeroBufChk" type="checkbox" checked /> 0-Buffer
+      </label>
+      <button id="btnAudio" onclick="toggleAudio()" title="Ouvir microfone da câmera ao vivo (G.711 A-law 8 kHz)">🔇 Áudio</button>
+      <button class="primary" onclick="restartPlayers()">Reconectar vídeos</button>
+      <button onclick="fetchSensors(true)">Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 3 CAMERAS -->
+    <section class="cams-grid">
+      <div class="cam-card" id="card-cam0">
+        <div class="cam-head">
+          <strong>Câmera 0 (cam0 — Principal / PTZ)</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="badge" id="stat-cam0">0 fps | 0 kbps</span>
+            <button onclick="toggleFullscreen(0)" title="Tela cheia (ou clique duplo no vídeo)" style="padding:2px 7px;">⛶</button>
+          </div>
+        </div>
+        <div class="cam-stage" id="stage-cam0" ondblclick="toggleFullscreen(0)" title="Clique duplo para tela cheia"></div>
+        <div class="cam-foot">
+          <code>/stream/cam0.ts</code>
+          <button onclick="copyUrl('/stream/cam0.ts')">Copiar .ts</button>
+        </div>
+      </div>
+
+      <div class="cam-card" id="card-cam1">
+        <div class="cam-head">
+          <strong>Câmera 1 (cam1 — Lente 2)</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="badge" id="stat-cam1">0 fps | 0 kbps</span>
+            <button onclick="toggleFullscreen(1)" title="Tela cheia (ou clique duplo no vídeo)" style="padding:2px 7px;">⛶</button>
+          </div>
+        </div>
+        <div class="cam-stage" id="stage-cam1" ondblclick="toggleFullscreen(1)" title="Clique duplo para tela cheia"></div>
+        <div class="cam-foot">
+          <code>/stream/cam1.ts</code>
+          <button onclick="copyUrl('/stream/cam1.ts')">Copiar .ts</button>
+        </div>
+      </div>
+
+      <div class="cam-card" id="card-cam2">
+        <div class="cam-head">
+          <strong>Câmera 2 (cam2 — Lente 3)</strong>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="badge" id="stat-cam2">0 fps | 0 kbps</span>
+            <button onclick="toggleFullscreen(2)" title="Tela cheia (ou clique duplo no vídeo)" style="padding:2px 7px;">⛶</button>
+          </div>
+        </div>
+        <div class="cam-stage" id="stage-cam2" ondblclick="toggleFullscreen(2)" title="Clique duplo para tela cheia"></div>
+        <div class="cam-foot">
+          <code>/stream/cam2.ts</code>
+          <button onclick="copyUrl('/stream/cam2.ts')">Copiar .ts</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTROLS & SENSORS -->
+    <section class="panels-grid">
+      <!-- Controles Iluminação / IR -->
+      <div class="card">
+        <h2>Controles de Luz &amp; Visão Noturna</h2>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>LED Branco (PWM9)</span>
+            <strong id="ledSliderLabel">0%</strong>
+          </div>
+          <input id="ledSlider" type="range" min="0" max="100" value="0"
+                 oninput="document.getElementById('ledSliderLabel').textContent=this.value+'%'"
+                 onchange="setLed(this.value)" />
+          <div class="btn-row" style="margin-top:8px;">
+            <button onclick="setLed(0)">Desligar (0%)</button>
+            <button onclick="setLed(25)">25%</button>
+            <button onclick="setLed(50)">50%</button>
+            <button onclick="setLed(100)">Máximo (100%)</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>LED Infravermelho (GPIO 234)</span>
+            <span id="irStateLabel">—</span>
+          </div>
+          <div class="btn-row">
+            <button id="btnIrOn" onclick="setIr(1)">Ligar IR</button>
+            <button id="btnIrOff" onclick="setIr(0)">Desligar IR</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>Filtro IR-Cut (GPIO 130 / 138)</span>
+            <span id="ircutStateLabel">—</span>
+          </div>
+          <div class="btn-row">
+            <button onclick="setIrCut(true)">Modo Dia (Colorido)</button>
+            <button onclick="setIrCut(false)">Modo Noite (IR)</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group" style="margin-bottom:0;">
+          <div class="ctrl-label"><span>Ações do Sistema</span></div>
+          <div class="btn-row">
+            <button onclick="postApi('api/camera/restart_app', {})">Reiniciar zrt_app</button>
+            <button class="danger" onclick="rebootCamera()">Reboot Câmera</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controle PTZ -->
+      <div class="card">
+        <h2>
+          <span>Controle PTZ (TMI8150B / SPI3.0)</span>
+          <span id="ptzBadge" class="badge">—</span>
+        </h2>
+        <div class="dpad" style="user-select:none;touch-action:none;">
+          <div></div>
+          <button onpointerdown="ptzPress('up')" onpointerup="ptzRelease()" onpointerleave="ptzRelease()" onpointercancel="ptzRelease()">▲</button>
+          <div></div>
+          <button onpointerdown="ptzPress('left')" onpointerup="ptzRelease()" onpointerleave="ptzRelease()" onpointercancel="ptzRelease()">◀</button>
+          <button class="danger" onclick="sendPtz('stop')">■</button>
+          <button onpointerdown="ptzPress('right')" onpointerup="ptzRelease()" onpointerleave="ptzRelease()" onpointercancel="ptzRelease()">▶</button>
+          <div></div>
+          <button onpointerdown="ptzPress('down')" onpointerup="ptzRelease()" onpointerleave="ptzRelease()" onpointercancel="ptzRelease()">▼</button>
+          <div></div>
+        </div>
+        <div class="btn-row" style="justify-content:center;align-items:center;margin-bottom:10px;">
+          <label style="font-size:0.8rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px;" title="Move continuamente enquanto segura a seta (trava de segurança 5s)">
+            <input id="ptzHold" type="checkbox" checked /> Segurar p/ mover
+          </label>
+          <label style="font-size:0.8rem;color:var(--muted);">Modo:</label>
+          <select id="ptzMode">
+            <option value="manual" selected>Manual (0x87) — Padrão</option>
+            <option value="phase12">1-2 Fase (0x82)</option>
+            <option value="auto">Auto (0x86)</option>
+            <option value="phase22">2-2 Fase (0x83)</option>
+          </select>
+          <label style="font-size:0.8rem;color:var(--muted);">Passos:</label>
+          <input id="ptzSteps" type="number" value="250" min="10" max="2000" step="10" style="width:76px;" />
+          <label style="font-size:0.8rem;color:var(--muted);">Vel:</label>
+          <input id="ptzSpeed" type="number" value="4" min="1" max="10" style="width:55px;" />
+          <label style="font-size:0.8rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px;">
+            <input id="ptzSwap" type="checkbox" /> Inverter Pan/Tilt
+          </label>
+        </div>
+        <div class="btn-row" style="justify-content:center;align-items:center;margin-bottom:8px;">
+          <button onclick="diagSpi()">Diagnosticar SPI (/dev/spidev3.0)</button>
+        </div>
+        <p style="font-size:0.77rem;color:var(--muted);margin:0;">
+          Controle direto via SPI nativo (<code>/dev/spidev3.0</code> → <code>TMI8150B</code>), sem binário extra.
+          Ângulos salvos no <code>cfg.txt</code>: <strong id="ptzAngles">—</strong>
+        </p>
+      </div>
+
+      <!-- Sensores de Hardware -->
+      <div class="card">
+        <h2>Sensores de Hardware</h2>
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>Luminosidade (LDR / GPADC)</span>
+            <strong id="ldrText">—</strong>
+          </div>
+          <div class="bar-bg"><div id="ldrBar" class="bar-fill"></div></div>
+        </div>
+        <table class="kv-table" id="hwSensorsTable">
+          <tr><td>PWM9 (LED Branco)</td><td id="s-pwm">—</td></tr>
+          <tr><td>IR LED (GPIO 234)</td><td id="s-ir">—</td></tr>
+          <tr><td>IR-Cut (GPIO 130 / 138)</td><td id="s-ircut">—</td></tr>
+          <tr><td>Temperatura SoC</td><td id="s-temp">—</td></tr>
+          <tr><td>Sinal Wi-Fi / Link</td><td id="s-wifi">—</td></tr>
+          <tr><td>IPs / MAC</td><td id="s-net">—</td></tr>
+          <tr><td>Áudio (stream G.711A)</td><td id="s-audio">—</td></tr>
+          <tr><td>Movimento / Alarme</td><td id="s-motion">—</td></tr>
+        </table>
+      </div>
+
+      <!-- Sistema, Memória, SD & Processos -->
+      <div class="card">
+        <h2>Sistema, Memória &amp; Armazenamento</h2>
+        <table class="kv-table">
+          <tr><td>RAM Livre / Disponível / Total</td><td id="s-mem">—</td></tr>
+          <tr><td>CPU Load (1m / 5m / 15m)</td><td id="s-load">—</td></tr>
+          <tr><td>Uptime</td><td id="s-uptime">—</td></tr>
+          <tr><td>Cartão SD (/media)</td><td id="s-sd">—</td></tr>
+          <tr><td>Flash (/config | /log)</td><td id="s-flash">—</td></tr>
+          <tr><td>Gravação ativa (.264)</td><td id="s-rec">—</td></tr>
+          <tr><td>Processos (PIDs)</td><td id="s-procs">—</td></tr>
+        </table>
+      </div>
+
+      <!-- Home Assistant, MQTT & Segurança -->
+      <div class="card">
+        <h2>Home Assistant, MQTT &amp; Segurança <span id="mqttBadge" class="badge">MQTT off</span></h2>
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>Token de API (acesso externo LAN)</span>
+            <span id="secCamIp" style="font-size:0.74rem;color:var(--muted);">—</span>
+          </div>
+          <div class="btn-row" style="margin-bottom:6px;">
+            <input id="apiTokenView" type="text" readonly style="flex:1;font-family:monospace;font-size:0.78rem;" placeholder="carregando..." />
+            <button onclick="copyToken()">Copiar</button>
+            <button onclick="regenToken()">Novo Token</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--muted);cursor:pointer;">
+            <input id="reqTokenChk" type="checkbox" checked onchange="saveSecurity()" />
+            Exigir Token para acessos fora do localhost (recomendado)
+          </label>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-label">
+            <span>MQTT Auto-Discovery (Home Assistant)</span>
+            <span id="mqttInfoText" style="font-size:0.74rem;color:var(--muted);">Desativado</span>
+          </div>
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-bottom:6px;">
+            <input id="mqttHost" type="text" placeholder="IP do Broker HA (ex: 192.168.1.10)" />
+            <input id="mqttPort" type="number" value="1883" placeholder="1883" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+            <input id="mqttUser" type="text" placeholder="Usuário MQTT (opcional)" />
+            <input id="mqttPass" type="password" placeholder="Senha MQTT (opcional)" />
+          </div>
+          <div class="btn-row" style="align-items:center;">
+            <label style="display:flex;align-items:center;gap:5px;font-size:0.78rem;color:var(--muted);cursor:pointer;">
+              <input id="mqttEnable" type="checkbox" /> Ativar MQTT
+            </label>
+            <button class="primary" onclick="saveMqtt()">Salvar &amp; Conectar MQTT</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group" style="margin-bottom:0;">
+          <div class="ctrl-label"><span>URLs prontas p/ Home Assistant / go2rtc (MPEG-TS sem FFmpeg)</span></div>
+          <div class="btn-row">
+            <button onclick="copyHaUrl('cam0_ts')">Copiar cam0.ts</button>
+            <button onclick="copyHaUrl('cam1_ts')">Copiar cam1.ts</button>
+            <button onclick="copyHaUrl('cam2_ts')">Copiar cam2.ts</button>
+            <button onclick="copyHaUrl('audio_alaw')">Áudio</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GPIOs -->
+      <div class="card">
+        <h2>Estado dos GPIOs (Clique para alternar)</h2>
+        <div class="gpio-grid" id="gpioGrid"></div>
+      </div>
+
+      <!-- Configs & Log -->
+      <div class="card">
+        <h2>Configurações Ativas (cfg.txt) &amp; Log</h2>
+        <table class="kv-table" id="cfgTable" style="margin-bottom:10px;"></table>
+        <div class="log-box" id="logBox">Aguardando eventos...</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const GPIO_LABELS = {
+      "234": "IR LED",
+      "130": "IR-Cut A",
+      "138": "IR-Cut B",
+      "139": "Wi-Fi (protegido)",
+      "68": "Placa 68",
+      "69": "Placa 69",
+      "128": "Placa 128",
+      "132": "Placa 132"
+    };
+
+    const players = {};
+    const logLines = [];
+    let haInfoCache = null;
+
+    function getStoredToken() {
+      const urlTok = new URLSearchParams(location.search).get("token");
+      if (urlTok) { localStorage.setItem("bridge_api_token", urlTok); return urlTok; }
+      return localStorage.getItem("bridge_api_token") || "";
+    }
+    function apiHeaders(extra = {}) {
+      const h = Object.assign({}, extra);
+      const tok = getStoredToken();
+      if (tok) h["X-API-Key"] = tok;
+      return h;
+    }
+    function withTokenQuery(url) {
+      const tok = getStoredToken();
+      if (!tok) return url;
+      return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(tok);
+    }
+    function promptTokenIfUnauthorized(res) {
+      if (res.status === 401) {
+        const entered = prompt("Este bridge exige Token de API para acesso externo. Cole o api_token de bridge_config.json:");
+        if (entered && entered.trim()) {
+          localStorage.setItem("bridge_api_token", entered.trim());
+          location.reload();
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function addLog(msg) {
+      const ts = new Date().toLocaleTimeString();
+      logLines.unshift(`[${ts}] ${msg}`);
+      if (logLines.length > 60) logLines.pop();
+      document.getElementById("logBox").textContent = logLines.join("\n");
+    }
+
+    async function postApi(url, body) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: apiHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(body || {})
+        });
+        if (promptTokenIfUnauthorized(res)) return;
+        const data = await res.json();
+        addLog(`${url} -> ${JSON.stringify(data)}`);
+        setTimeout(() => fetchSensors(true), 250);
+        return data;
+      } catch (err) {
+        addLog(`ERRO ${url}: ${err.message}`);
+      }
+    }
+
+    async function loadHaInfo() {
+      try {
+        const res = await fetch("api/ha_info", { headers: apiHeaders() });
+        if (promptTokenIfUnauthorized(res)) return;
+        const info = await res.json();
+        if (!info.ok) return;
+        haInfoCache = info;
+        document.getElementById("apiTokenView").value = info.security?.api_token || "";
+        document.getElementById("reqTokenChk").checked = Boolean(info.security?.require_token_remote);
+        document.getElementById("secCamIp").textContent = `Câmera :9000 -> só ${info.camera_allow_ip || "?"}`;
+
+        const mc = info.mqtt?.config || {};
+        if (document.activeElement?.id !== "mqttHost") document.getElementById("mqttHost").value = mc.host || "";
+        if (document.activeElement?.id !== "mqttPort") document.getElementById("mqttPort").value = mc.port || 1883;
+        if (document.activeElement?.id !== "mqttUser") document.getElementById("mqttUser").value = mc.username || "";
+        document.getElementById("mqttEnable").checked = Boolean(mc.enabled);
+        if (mc.has_password && !document.getElementById("mqttPass").value) {
+          document.getElementById("mqttPass").placeholder = "•••••••• (salva)";
+        }
+      } catch (_) {}
+    }
+
+    function copyToken() {
+      const v = document.getElementById("apiTokenView").value;
+      if (v && v !== "***") navigator.clipboard?.writeText(v).then(() => addLog("Token de API copiado!"));
+    }
+    async function regenToken() {
+      if (!confirm("Gerar novo Token? Você precisará atualizar o token no Home Assistant.")) return;
+      await postApi("api/config/security", { regenerate_token: true });
+      await loadHaInfo();
+    }
+    async function saveSecurity() {
+      const req = document.getElementById("reqTokenChk").checked;
+      await postApi("api/config/security", { require_token_remote: req });
+      await loadHaInfo();
+    }
+    async function saveMqtt() {
+      const passEl = document.getElementById("mqttPass");
+      const payload = {
+        enabled: document.getElementById("mqttEnable").checked,
+        host: document.getElementById("mqttHost").value.trim(),
+        port: Number(document.getElementById("mqttPort").value || 1883),
+        username: document.getElementById("mqttUser").value.trim(),
+        password: passEl.value ? passEl.value : "__UNCHANGED__"
+      };
+      await postApi("api/config/mqtt", payload);
+      passEl.value = "";
+      setTimeout(() => { loadHaInfo(); fetchSensors(true); }, 800);
+    }
+    function copyHaUrl(key) {
+      const u = haInfoCache?.urls?.[key];
+      if (!u) { addLog("Aguarde carregar URLs do bridge..."); return; }
+      navigator.clipboard?.writeText(u).then(() => addLog(`Copiado (${key}): ${u}`));
+    }
+
+    function setLed(pct) {
+      document.getElementById("ledSlider").value = pct;
+      document.getElementById("ledSliderLabel").textContent = `${pct}%`;
+      postApi("api/led", { percent: Number(pct) });
+    }
+    function setIr(on) { postApi("api/ir", { on: Boolean(on) }); }
+    function setIrCut(day) { postApi("api/ircut", { day }); }
+    function toggleGpio(pin, curVal) {
+      if (Number(pin) === 139) return;
+      postApi("api/gpio", { pin: Number(pin), value: curVal ? 0 : 1 });
+    }
+    let ptzHolding = false;
+
+    function sendPtz(dir, hold = false) {
+      const steps = Number(document.getElementById("ptzSteps").value || 250);
+      const speed = Number(document.getElementById("ptzSpeed").value || 4);
+      const swap_axes = document.getElementById("ptzSwap").checked;
+      const mode = document.getElementById("ptzMode").value;
+      postApi("api/ptz", { dir, steps, speed, swap_axes, mode, hold });
+    }
+    function ptzPress(dir) {
+      if (document.getElementById("ptzHold")?.checked) {
+        ptzHolding = true;
+        sendPtz(dir, true);
+      } else {
+        sendPtz(dir, false);
+      }
+    }
+    function ptzRelease() {
+      if (ptzHolding) {
+        ptzHolding = false;
+        sendPtz("stop", false);
+      }
+    }
+    function toggleFullscreen(ch) {
+      const el = document.getElementById(`stage-cam${ch}`);
+      if (!el) return;
+      if (document.fullscreenElement === el) {
+        document.exitFullscreen?.();
+      } else {
+        el.requestFullscreen?.();
+      }
+    }
+
+    /* -------- Live G.711 A-law 8kHz Audio Player (Pure WebAudio API) -------- */
+    const ALAW_LUT = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let v = i ^ 0x55;
+      let t = (v & 0x0f) << 4;
+      let seg = (v & 0x70) >> 4;
+      if (seg === 0) t += 8;
+      else if (seg === 1) t += 0x108;
+      else t = (t + 0x108) << (seg - 1);
+      ALAW_LUT[i] = ((v & 0x80) ? t : -t) / 32768.0;
+    }
+
+    let audioAbort = null;
+    let audioCtx = null;
+
+    function stopAudio() {
+      if (audioAbort) { audioAbort.abort(); audioAbort = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+      const btn = document.getElementById("btnAudio");
+      if (btn) { btn.className = ""; btn.textContent = "🔇 Áudio"; }
+    }
+
+    async function toggleAudio() {
+      if (audioAbort) { stopAudio(); addLog("Áudio parado."); return; }
+      const btn = document.getElementById("btnAudio");
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) { addLog("WebAudio indisponível neste navegador."); return; }
+
+      audioAbort = new AbortController();
+      audioCtx = new AudioCtor();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      btn.className = "active";
+      btn.textContent = "🔊 Ouvindo";
+      addLog("Áudio ao vivo (G.711 A-law 8 kHz) iniciado.");
+
+      let nextPlayTime = audioCtx.currentTime + 0.12;
+      try {
+        const res = await fetch(withTokenQuery("stream/audio.alaw"), { signal: audioAbort.signal });
+        if (promptTokenIfUnauthorized(res)) { stopAudio(); return; }
+        const reader = res.body.getReader();
+        while (!audioAbort.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done || !value || !value.length) break;
+          const buf = audioCtx.createBuffer(1, value.length, 8000);
+          const ch0 = buf.getChannelData(0);
+          for (let i = 0; i < value.length; i++) ch0[i] = ALAW_LUT[value[i]];
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          const now = audioCtx.currentTime;
+          if (nextPlayTime < now || nextPlayTime - now > 0.6) nextPlayTime = now + 0.08;
+          src.start(nextPlayTime);
+          nextPlayTime += buf.duration;
+        }
+      } catch (err) {
+        if (audioAbort && !audioAbort.signal.aborted) addLog("Áudio encerrado: " + err.message);
+      } finally {
+        stopAudio();
+      }
+    }
+    document.addEventListener("keydown", (e) => {
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+      const map = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+      if (map[e.key]) {
+        e.preventDefault();
+        sendPtz(map[e.key]);
+      }
+    });
+    async function diagSpi() {
+      try {
+        const res = await fetch("api/ptz/diag", { headers: apiHeaders() });
+        const data = await res.json();
+        addLog("=== SPI DIAG ===\n" + (data.diag || JSON.stringify(data)));
+      } catch (err) {
+        addLog("ERRO SPI DIAG: " + err.message);
+      }
+    }
+    function rebootCamera() {
+      if (confirm("Tem certeza que deseja reiniciar a câmera?")) {
+        postApi("api/camera/reboot", { confirm: "yes" });
+      }
+    }
+    async function reconnectAdb(hard) {
+      const target = document.getElementById("adbTargetInput").value.trim();
+      addLog(hard ? `Resetando servidor ADB (${target || "auto"})...` : `Reconectando ADB (${target || "auto"})...`);
+      await postApi("api/adb/reconnect", { target, hard });
+    }
+    function copyUrl(path) {
+      const key = path.includes("cam0") ? "cam0_ts" : (path.includes("cam1") ? "cam1_ts" : (path.includes("cam2") ? "cam2_ts" : ""));
+      const full = (key && haInfoCache?.urls?.[key]) || new URL(path.replace(/^\//, ""), location.href).href;
+      navigator.clipboard?.writeText(full).then(() => addLog(`Copiado: ${full}`));
+    }
+
+    /* -------- WebCodecs native H.264 Annex-B player with Smooth Frame Pacer -------- */
+    function startWebCodecsPlayer(ch) {
+      const stage = document.getElementById(`stage-cam${ch}`);
+      stage.innerHTML = `<canvas id="cvs-cam${ch}" width="1920" height="1080"></canvas>
+                         <div class="cam-overlay" id="ov-cam${ch}">Aguardando keyframe H.264...</div>`;
+      const canvas = document.getElementById(`cvs-cam${ch}`);
+      const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+      const overlay = document.getElementById(`ov-cam${ch}`);
+
+      if (typeof VideoDecoder === "undefined") {
+        overlay.textContent = "WebCodecs indisponível neste navegador/origem (use localhost no Chrome/Edge ou modo MJPEG/go2rtc).";
+        return { stop: () => {} };
+      }
+
+      const abort = new AbortController();
+      let decoder = null;
+      let configured = false;
+      let waitKey = true;
+      let lastSps = null;
+      let lastPps = null;
+      let frameTs = 0;
+
+      // Ultra-low-latency live renderer:
+      // - 0-Buffer ON: draws decoded VideoFrame immediately inside VideoDecoder.output (0ms browser queue)
+      // - 0-Buffer OFF: smooth rAF pacer (max 3 frames)
+      const frameQueue = [];
+      let lastDrawTime = 0;
+      let rafId = 0;
+      let drawnCount = 0;
+      let renderFps = 0;
+      let fpsWindowStart = performance.now();
+
+      const isZeroBuf = () => Boolean(document.getElementById("zeroBufChk")?.checked);
+
+      function drawNow(frame) {
+        const now = performance.now();
+        if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+          canvas.width = frame.displayWidth;
+          canvas.height = frame.displayHeight;
+        }
+        ctx.drawImage(frame, 0, 0);
+        frame.close();
+        drawnCount++;
+        if (now - fpsWindowStart >= 2000) {
+          renderFps = ((drawnCount * 1000) / (now - fpsWindowStart)).toFixed(1);
+          drawnCount = 0;
+          fpsWindowStart = now;
+        }
+        const bufLabel = isZeroBuf() ? "0-Buf" : `Buf: ${frameQueue.length}`;
+        overlay.textContent = `${canvas.width}x${canvas.height} | Render: ${renderFps} fps | ${bufLabel}`;
+      }
+
+      const onVisibility = () => {
+        if (!document.hidden) {
+          while (frameQueue.length > 1) {
+            const old = frameQueue.shift();
+            if (old) old.close();
+          }
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+
+      function renderLoop(now) {
+        if (abort.signal.aborted) return;
+        rafId = requestAnimationFrame(renderLoop);
+        if (frameQueue.length === 0) return;
+
+        if (isZeroBuf()) {
+          while (frameQueue.length > 1) {
+            const old = frameQueue.shift();
+            if (old) old.close();
+          }
+          const latest = frameQueue.shift();
+          if (latest) drawNow(latest);
+          return;
+        }
+
+        const interval = (frameQueue.length >= 3) ? 16 : (frameQueue.length === 2 ? 40 : 65);
+        if (now - lastDrawTime >= interval) {
+          const frame = frameQueue.shift();
+          lastDrawTime = now;
+          if (frame) drawNow(frame);
+        }
+      }
+      rafId = requestAnimationFrame(renderLoop);
+
+      function ensureDecoder(sps) {
+        if (configured && decoder && decoder.state === "configured") return;
+        if (decoder) { try { decoder.close(); } catch (_) {} }
+        const hex = (b) => b.toString(16).padStart(2, "0");
+        const codec = (sps && sps.length >= 4)
+          ? `avc1.${hex(sps[1])}${hex(sps[2])}${hex(sps[3])}`
+          : "avc1.640028";
+
+        decoder = new VideoDecoder({
+          output: (frame) => {
+            if (abort.signal.aborted) { frame.close(); return; }
+            if (isZeroBuf()) {
+              while (frameQueue.length) {
+                const old = frameQueue.shift();
+                if (old) old.close();
+              }
+              drawNow(frame);
+              return;
+            }
+            while (frameQueue.length >= 4) {
+              const old = frameQueue.shift();
+              if (old) old.close();
+            }
+            frameQueue.push(frame);
+          },
+          error: (e) => {
+            overlay.textContent = `Erro decoder: ${e.message}`;
+            configured = false;
+            waitKey = true;
+          }
+        });
+        decoder.configure({
+          codec,
+          avc: { format: "annexb" },
+          hardwareAcceleration: "prefer-hardware",
+          optimizeForLatency: true
+        });
+        configured = true;
+      }
+
+      function decodeAccessUnit(auBytes, isKey) {
+        if (!configured || !decoder || decoder.state !== "configured") return;
+        if (waitKey && !isKey) return;
+        if (!isKey && decoder.decodeQueueSize > 30) {
+          waitKey = true;
+          return;
+        }
+        try {
+          if (isKey) waitKey = false;
+          frameTs += 66000;
+          decoder.decode(new EncodedVideoChunk({
+            type: isKey ? "key" : "delta",
+            timestamp: frameTs,
+            data: auBytes
+          }));
+        } catch (e) {
+          configured = false;
+          waitKey = true;
+        }
+      }
+
+      function concatU8(arrays) {
+        const total = arrays.reduce((s, a) => s + a.length, 0);
+        const out = new Uint8Array(total);
+        let off = 0;
+        for (const a of arrays) { out.set(a, off); off += a.length; }
+        return out;
+      }
+
+      function processNal(nalWithStart) {
+        const nalType = nalWithStart[4] & 0x1f;
+        if (nalType === 9) {
+          // AUD delimiter (already forced boundary of previous slice!)
+          return;
+        }
+        if (nalType === 7) {
+          lastSps = nalWithStart.subarray(4);
+          lastSps._full = nalWithStart;
+        } else if (nalType === 8) {
+          lastPps = nalWithStart;
+        } else if (nalType === 5) {
+          if (lastSps && lastPps) {
+            ensureDecoder(lastSps);
+            decodeAccessUnit(concatU8([lastSps._full, lastPps, nalWithStart]), true);
+          }
+        } else if (nalType === 1) {
+          if (configured) {
+            decodeAccessUnit(nalWithStart, false);
+          }
+        }
+      }
+
+      (async () => {
+        while (!abort.signal.aborted) {
+          try {
+            const res = await fetch(withTokenQuery(`stream/cam${ch}.h264`), { signal: abort.signal });
+            if (promptTokenIfUnauthorized(res)) break;
+            const reader = res.body.getReader();
+            let buf = new Uint8Array(0);
+
+            const findStart = (arr, from) => {
+              for (let i = from; i <= arr.length - 4; i++) {
+                if (arr[i] === 0 && arr[i+1] === 0 && arr[i+2] === 0 && arr[i+3] === 1) return i;
+              }
+              return -1;
+            };
+
+            while (!abort.signal.aborted) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              const merged = new Uint8Array(buf.length + value.length);
+              merged.set(buf, 0);
+              merged.set(value, buf.length);
+              buf = merged;
+
+              let first = findStart(buf, 0);
+              if (first === -1) {
+                if (buf.length > 512 * 1024) buf = new Uint8Array(0);
+                continue;
+              }
+              while (true) {
+                const next = findStart(buf, first + 4);
+                if (next === -1) break;
+                processNal(buf.slice(first, next));
+                first = next;
+              }
+              if (first > 0) buf = buf.slice(first);
+            }
+          } catch (err) {
+            if (!abort.signal.aborted) {
+              overlay.textContent = `Reconectando stream...`;
+              await new Promise(r => setTimeout(r, 1500));
+            }
+          }
+        }
+      })();
+
+      return {
+        stop: () => {
+          abort.abort();
+          document.removeEventListener("visibilitychange", onVisibility);
+          cancelAnimationFrame(rafId);
+          while (frameQueue.length) {
+            const f = frameQueue.shift();
+            if (f) f.close();
+          }
+          if (decoder) { try { decoder.close(); } catch (_) {} }
+        }
+      };
+    }
+
+    function startPlayer(ch, mode) {
+      if (players[ch]) {
+        players[ch].stop();
+        delete players[ch];
+      }
+      const stage = document.getElementById(`stage-cam${ch}`);
+      if (mode === "off") {
+        stage.innerHTML = `<span style="color:var(--muted);font-size:0.85rem;">Vídeo pausado</span>`;
+        return;
+      }
+      if (mode === "webcodecs") {
+        players[ch] = startWebCodecsPlayer(ch);
+        return;
+      }
+      if (mode === "mjpeg") {
+        stage.innerHTML = `<img src="${withTokenQuery(`mjpeg/cam${ch}?t=${Date.now()}`)}" alt="cam${ch}" />`;
+        players[ch] = { stop: () => { stage.innerHTML = ""; } };
+        return;
+      }
+      if (mode === "go2rtc") {
+        const host = location.hostname || "localhost";
+        stage.innerHTML = `<iframe src="http://${host}:1984/stream.html?src=cam${ch}"></iframe>`;
+        players[ch] = { stop: () => { stage.innerHTML = ""; } };
+      }
+    }
+
+    function restartPlayers() {
+      const mode = document.getElementById("videoMode").value;
+      for (const ch of [0, 1, 2]) startPlayer(ch, mode);
+    }
+
+    document.getElementById("videoMode").addEventListener("change", restartPlayers);
+    const zeroBufEl = document.getElementById("zeroBufChk");
+    if (localStorage.getItem("cam_zero_buf") === "0") zeroBufEl.checked = false;
+    zeroBufEl.addEventListener("change", () => {
+      localStorage.setItem("cam_zero_buf", zeroBufEl.checked ? "1" : "0");
+    });
+
+    function fmtUptime(sec) {
+      if (sec == null) return "—";
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return (d ? `${d}d ` : "") + `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+    }
+
+    async function fetchSensors(force = false) {
+      try {
+        const res = await fetch(`api/sensors${force ? "?force=1" : ""}`, { headers: apiHeaders() });
+        if (promptTokenIfUnauthorized(res)) return;
+        const d = await res.json();
+
+        const mqttSt = d.mqtt || {};
+        const mqttBadge = document.getElementById("mqttBadge");
+        const mqttInfo = document.getElementById("mqttInfoText");
+        if (mqttBadge) {
+          if (!mqttSt.enabled) {
+            mqttBadge.className = "badge";
+            mqttBadge.textContent = "MQTT off";
+            if (mqttInfo) mqttInfo.textContent = "Desativado";
+          } else if (mqttSt.connected) {
+            mqttBadge.className = "badge ok";
+            mqttBadge.textContent = `MQTT OK (${mqttSt.entities || 0} ent.)`;
+            if (mqttInfo) mqttInfo.textContent = `Conectado em ${mqttSt.host}:${mqttSt.port}`;
+          } else {
+            mqttBadge.className = "badge err";
+            mqttBadge.textContent = "MQTT erro";
+            if (mqttInfo) mqttInfo.textContent = mqttSt.last_error || "Reconectando...";
+          }
+        }
+
+        const connBadge = document.getElementById("connBadge");
+        const adbInfo = d.adb || {};
+        const targetInput = document.getElementById("adbTargetInput");
+        if (adbInfo.target && adbInfo.target !== "auto" && document.activeElement !== targetInput && !targetInput.value) {
+          targetInput.value = adbInfo.target;
+        }
+        if (d.connected) {
+          connBadge.className = "badge ok";
+          const rc = adbInfo.reconnect_count ? ` | rec:${adbInfo.reconnect_count}` : "";
+          connBadge.textContent = `ADB Online (${adbInfo.target || "auto"}${rc})`;
+        } else if (d.mode === "demo") {
+          connBadge.className = "badge warn";
+          connBadge.textContent = "Modo Demo (.264)";
+        } else {
+          connBadge.className = adbInfo.state === "reconnecting" ? "badge warn" : "badge err";
+          connBadge.textContent = `ADB ${adbInfo.state || "Offline"} (falhas:${adbInfo.consecutive_failures || 0})`;
+        }
+
+        const st = d.streams || {};
+        const sb = document.getElementById("streamBadge");
+        sb.textContent = `Stream: ${st.status || "?"} (${((st.bytes_in || 0) / 1048576).toFixed(1)} MB)`;
+        sb.className = (st.status || "").startsWith("streaming") || (st.status || "").startsWith("demo:") ? "badge ok" : "badge warn";
+
+        // Per-camera stream badges
+        for (const ch of [0, 1, 2]) {
+          const cs = st.channels?.[`cam${ch}`];
+          const el = document.getElementById(`stat-cam${ch}`);
+          if (cs && el) {
+            el.textContent = `${cs.fps} fps | ${cs.kbps} kbps | KF:${cs.keyframes}`;
+            el.className = cs.fps > 0 ? "badge ok" : "badge warn";
+          }
+        }
+        const aus = st.channels?.audio;
+        document.getElementById("s-audio").textContent = aus ? `${aus.fps} pkt/s | ${aus.kbps} kbps` : "—";
+
+        const mot = d.motion || {};
+        const motEl = document.getElementById("s-motion");
+        if (motEl) {
+          if (mot.detected) {
+            motEl.innerHTML = `<span class="badge warn">DETECTADO (${mot.age_s ?? 0}s atrás)</span>`;
+          } else if (mot.age_s != null) {
+            motEl.textContent = `Normal (último há ${fmtUptime(mot.age_s)})`;
+          } else {
+            motEl.textContent = "Normal (sem evento recente)";
+          }
+        }
+
+        if (!d.connected) return;
+
+        // LDR
+        const ldr = d.ldr || {};
+        document.getElementById("ldrText").textContent = ldr.raw != null ? `${ldr.raw} (${ldr.state})` : "—";
+        const ldrPct = ldr.raw != null ? Math.min(100, Math.max(0, (ldr.raw / 2500) * 100)) : 0;
+        document.getElementById("ldrBar").style.width = `${ldrPct}%`;
+
+        // PWM9 White LED
+        const pwm = d.pwm9_white_led || {};
+        document.getElementById("s-pwm").textContent = `${pwm.percent ?? 0}% (${pwm.duty_cycle}/${pwm.period}, en=${pwm.enable ? 1 : 0})`;
+        if (document.activeElement !== document.getElementById("ledSlider") && pwm.percent != null) {
+          document.getElementById("ledSlider").value = Math.round(pwm.percent);
+          document.getElementById("ledSliderLabel").textContent = `${Math.round(pwm.percent)}%`;
+        }
+
+        // IR & IR-Cut
+        document.getElementById("s-ir").textContent = d.ir_led ? "LIGADO (1)" : "DESLIGADO (0)";
+        document.getElementById("irStateLabel").textContent = d.ir_led ? "LIGADO" : "DESLIGADO";
+        document.getElementById("btnIrOn").className = d.ir_led ? "active" : "";
+        document.getElementById("btnIrOff").className = !d.ir_led ? "active" : "";
+
+        const irc = d.ircut || {};
+        document.getElementById("s-ircut").textContent = `130=${irc.gpio130 ?? "?"} | 138=${irc.gpio138 ?? "?"}`;
+        document.getElementById("ircutStateLabel").textContent = `130:${irc.gpio130 ?? "?"} / 138:${irc.gpio138 ?? "?"}`;
+
+        // Thermal
+        const thEntries = Object.entries(d.thermal_c || {});
+        document.getElementById("s-temp").textContent = thEntries.length
+          ? thEntries.map(([k, v]) => `${k}: ${v}°C`).join(", ")
+          : "não exposto pelo kernel";
+
+        // Wi-Fi & Net
+        const w = d.wifi || {};
+        document.getElementById("s-wifi").textContent = w.interface
+          ? `${w.interface}: ${w.signal_dbm} dBm (link ${w.link_quality})`
+          : "—";
+        const net = d.network || {};
+        document.getElementById("s-net").textContent = `${(net.ips || []).join(", ") || "—"} | ${net.mac || "—"}`;
+
+        // Memory
+        const m = d.memory_kb || {};
+        document.getElementById("s-mem").textContent = m.MemTotal
+          ? `${(m.MemFree/1024).toFixed(1)} / ${(m.MemAvailable/1024).toFixed(1)} / ${(m.MemTotal/1024).toFixed(1)} MB (${m.UsedPercent}%)`
+          : "—";
+
+        // Load & Uptime
+        document.getElementById("s-load").textContent = (d.cpu_load || []).join(" / ") || "—";
+        document.getElementById("s-uptime").textContent = fmtUptime(d.uptime_s);
+
+        // Storage
+        const sd = d.storage?.["/media"];
+        document.getElementById("s-sd").textContent = sd
+          ? `${(sd.used_mb/1024).toFixed(1)} / ${(sd.total_mb/1024).toFixed(1)} GB (${sd.use_pct})`
+          : "—";
+        const cf = d.storage?.["/config"];
+        const lg = d.storage?.["/log"];
+        document.getElementById("s-flash").textContent =
+          (cf ? `/config ${cf.use_pct}` : "") + (lg ? ` | /log ${lg.use_pct}` : "") || "—";
+
+        // Active recording
+        const rec = d.recording || {};
+        document.getElementById("s-rec").textContent = rec.file
+          ? `${rec.file.split("/").pop()} (${rec.size_mb} MB)`
+          : "—";
+
+        // Procs
+        const pr = d.processes || {};
+        document.getElementById("s-procs").textContent = Object.entries(pr)
+          .map(([k, v]) => `${k}:${v || "off"}`).join(" ");
+
+        // PTZ helper status
+        const ptzBadge = document.getElementById("ptzBadge");
+        if (d.ptz_helper && d.ptz_helper !== "none") {
+          ptzBadge.className = "badge ok";
+          ptzBadge.textContent = d.ptz_helper;
+        } else {
+          ptzBadge.className = "badge warn";
+          ptzBadge.textContent = "helper SPI pendente";
+        }
+
+        // GPIOs Grid
+        const grid = document.getElementById("gpioGrid");
+        grid.innerHTML = "";
+        for (const [pin, info] of Object.entries(d.gpios || {})) {
+          const isProtected = pin === "139";
+          const div = document.createElement("div");
+          div.className = "gpio-item";
+          div.innerHTML = `
+            <div>
+              <strong>GPIO ${pin}</strong>
+              <div style="color:var(--muted);font-size:0.71rem;">${GPIO_LABELS[pin] || ""} (${info.direction})</div>
+            </div>
+            <button ${isProtected ? "disabled" : ""} class="${info.value == 1 ? "active" : ""}"
+                    onclick="toggleGpio(${pin}, ${info.value})">${info.value}</button>
+          `;
+          grid.appendChild(div);
+        }
+
+        // Config table + PTZ angles
+        const cfg = d.cfg || {};
+        document.getElementById("ptzAngles").textContent =
+          `H=${cfg["guardconfig.h_resetdegree"] ?? "?"}° / V=${cfg["guardconfig.v_resetdegree"] ?? "?"}°`;
+        const cfgTbl = document.getElementById("cfgTable");
+        cfgTbl.innerHTML = Object.entries(cfg).slice(0, 10)
+          .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+      } catch (err) {
+        document.getElementById("connBadge").className = "badge err";
+        document.getElementById("connBadge").textContent = "Bridge offline";
+      }
+    }
+
+    restartPlayers();
+    loadHaInfo();
+    fetchSensors(true);
+    setInterval(() => fetchSensors(false), 2500);
+  </script>
+</body>
+</html>

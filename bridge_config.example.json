@@ -1,0 +1,23 @@
+{
+  "camera_target": "192.168.1.50:5555",
+  "port": 8088,
+  "tcp_port": 9000,
+  "security": {
+    "require_token_remote": true,
+    "api_token": "REPLACE_WITH_RANDOM_HEX_TOKEN",
+    "allow_ips": [],
+    "allow_remote_gpio": false,
+    "ptz_min_interval_ms": 250
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "192.168.1.10",
+    "port": 1883,
+    "username": "",
+    "password": "",
+    "base_topic": "ipc365_cam",
+    "discovery_prefix": "homeassistant",
+    "node_id": "ipc365_3lens",
+    "device_name": "IPC365 3-Lens Camera"
+  }
+}
