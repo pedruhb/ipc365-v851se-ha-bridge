@@ -123,7 +123,7 @@ camera_bridge/                    # Ready-to-add Home Assistant Add-on Repositor
 Run the bridge **directly inside Home Assistant OS / Supervised 24/7**:
 
 1. In Home Assistant, go to **Settings → Add-ons → Add-on Store → ⋮ (top right) → Repositories**.
-2. Paste this repository URL (`https://github.com/YOUR_USERNAME/ipc365-v851se-ha-bridge`) and click **Add**.
+2. Paste this repository URL (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) and click **Add**.
 3. Refresh the store, select **IPC365 3-Lens Camera Bridge**, and click **Install**.
 4. In the **Configuration** tab, set **`camera_target`** to your camera IP (e.g. `192.168.1.50:5555`) and click **Save**.
    - If you use the official **Mosquitto broker** add-on, MQTT credentials are **auto-discovered** (`mqtt_auto: true`) and all **28 entities** appear automatically!
@@ -291,7 +291,7 @@ Testado e validado em:
 Rode o bridge **direto dentro do Home Assistant OS / Supervised 24/7**:
 
 1. No Home Assistant, vá em **Configurações → Add-ons → Loja de Add-ons → ⋮ (canto superior direito) → Repositórios**.
-2. Cole a URL deste repositório no GitHub (`https://github.com/SEU_USUARIO/ipc365-v851se-ha-bridge`) e clique em **Adicionar**.
+2. Cole a URL deste repositório no GitHub (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) e clique em **Adicionar**.
 3. Atualize a loja, clique em **IPC365 3-Lens Camera Bridge** e clique em **Instalar**.
 4. Na aba **Configuração**, informe em **`camera_target`** o IP da câmera (ex.: `192.168.1.50:5555`) e clique em **Salvar**.
    - Se você usa o add-on oficial **Mosquitto broker**, o MQTT é configurado **automaticamente** (`mqtt_auto: true`) e todas as **28 entidades** aparecem sozinhas!
