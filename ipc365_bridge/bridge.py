@@ -438,8 +438,12 @@ class ADBClient:
             return False
 
     def _run_adb(self, args: list, timeout: float = 8.0) -> str:
+        cmd = [self.adb_path]
+        if self.adb_port and self.adb_port != 5037:
+            cmd.extend(["-P", str(self.adb_port)])
+        cmd.extend(args)
         res = subprocess.run(
-            [self.adb_path] + args,
+            cmd,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -1840,6 +1844,7 @@ def make_handler(
                     sensors.trigger_refresh()
                 data = sensors.get_cached()
                 data["ffmpeg_available"] = bool(ffmpeg_path)
+                data["device_name"] = cfg.get("mqtt", {}).get("device_name", "")
                 mqtt_cli = mqtt_holder.get("client")
                 data["mqtt"] = mqtt_cli.status_dict() if mqtt_cli else {"enabled": False, "connected": False}
                 self._send_json(data)
@@ -2250,6 +2255,7 @@ def main():
     parser.add_argument("--data-dir", default=os.environ.get("BRIDGE_DATA_DIR", ""), help="Diretorio para salvar config, state e logs")
     parser.add_argument("--target", default=os.environ.get("CAMERA_ADB", ""), help="IP:5555 da camera")
     parser.add_argument("--adb", default="", help="Caminho para o executavel adb")
+    parser.add_argument("--adb-port", type=int, default=int(os.environ.get("ADB_SERVER_PORT", "5037") or 5037), help="Porta local do servidor ADB (padrao: 5037)")
     parser.add_argument("--tcp-port", type=int, default=-1, help="Porta TCP direta na camera (0 = desativar)")
     parser.add_argument("--no-tcp", action="store_true", help="Forca streaming via ADB raw sync")
     parser.add_argument("--tcp-host", default="", help="Host TCP direto para testes locais")
@@ -2261,6 +2267,7 @@ def main():
     parser.add_argument("--mqtt-user", default=os.environ.get("MQTT_USER", ""), help="Usuario MQTT")
     parser.add_argument("--mqtt-pass", default=os.environ.get("MQTT_PASS", ""), help="Senha MQTT")
     parser.add_argument("--mqtt-topic", default=os.environ.get("MQTT_BASE_TOPIC", ""), help="Topico base MQTT")
+    parser.add_argument("--mqtt-node-id", default=os.environ.get("MQTT_NODE_ID", ""), help="ID unico do no MQTT no HA")
     parser.add_argument("--device-name", default=os.environ.get("MQTT_DEVICE_NAME", ""), help="Nome do dispositivo no HA")
     parser.add_argument("--demo-file", default="", help="Arquivo .264 local para teste offline")
     args = parser.parse_args()
@@ -2295,6 +2302,9 @@ def main():
     if args.mqtt_topic:
         cfg["mqtt"]["base_topic"] = args.mqtt_topic
         cfg_dirty = True
+    if args.mqtt_node_id:
+        cfg["mqtt"]["node_id"] = args.mqtt_node_id
+        cfg_dirty = True
     if args.device_name:
         cfg["mqtt"]["device_name"] = args.device_name
         cfg_dirty = True
@@ -2314,7 +2324,7 @@ def main():
     adb_path = find_adb(args.adb)
     ffmpeg_path = find_ffmpeg()
 
-    adb = ADBClient(adb_path, target, state_file=state_file)
+    adb = ADBClient(adb_path, target, state_file=state_file, adb_port=args.adb_port)
     has_tcp_bin = os.path.isfile(tcp_bin)
     lan_ip = get_local_ip_for(adb.get_camera_ip() or "8.8.8.8", 5555) or "127.0.0.1"
     sec = cfg.get("security", {})

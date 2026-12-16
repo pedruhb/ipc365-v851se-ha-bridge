@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "IPC365 3-Lens Camera Bridge",
+        "description": "Conecte-se ao IPC365 Camera Bridge para criar automaticamente as 3 câmeras ao vivo, controles (PTZ, LED, IR, IR-Cut) e sensores em um único dispositivo. Se o bridge roda como Add-on no próprio Home Assistant, mantenha http://127.0.0.1:8088 e deixe o Token em branco.",
+        "data": {
+          "base_url": "URL do Bridge",
+          "api_token": "Token de API (opcional no Add-on / localhost)",
+          "device_name": "Nome do Dispositivo"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Não foi possível conectar ao bridge. Verifique se o Add-on ou o bridge está rodando e acessível.",
+      "invalid_auth": "Token de API inválido. Confira o token no painel web do bridge ou em bridge_config.json.",
+      "unknown": "Erro inesperado ao conectar no bridge."
+    },
+    "abort": {
+      "already_configured": "Esta URL do bridge já está configurada."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções do IPC365 Bridge",
+        "data": {
+          "api_token": "Token de API (opcional no Add-on / localhost)",
+          "scan_interval": "Intervalo de atualização dos sensores (segundos)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Não foi possível conectar ao bridge.",
+      "invalid_auth": "Token de API inválido."
+    }
+  }
+}

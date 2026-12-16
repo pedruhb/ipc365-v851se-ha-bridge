@@ -79,8 +79,16 @@ This bridge was reverse-engineered and verified on:
 ## Project Structure
 
 ```text
-camera_bridge/                    # Ready-to-add Home Assistant Add-on Repository!
+camera_bridge/                    # Home Assistant Add-on + HACS Custom Integration Repository!
 ├── repository.yaml               # Home Assistant Add-on Store repository manifest
+├── hacs.json                     # HACS Custom Integration repository manifest
+├── custom_components/
+│   └── ipc365_bridge/            # Native HA Integration (auto-creates 3 live cameras + 28 controls/sensors!)
+│       ├── manifest.json         # HA integration metadata
+│       ├── config_flow.py        # UI setup & options flow (PT-BR / EN)
+│       ├── api.py / coordinator.py
+│       ├── camera.py             # 3x Live MPEG-TS/WebRTC camera entities + JPEG snapshots
+│       └── light.py / switch.py / select.py / number.py / button.py / sensor.py / binary_sensor.py
 ├── ipc365_bridge/                # Home Assistant Add-on (self-contained build context)
 │   ├── config.yaml               # Add-on manifest (Ingress, host_network, mqtt:want, 5 archs)
 │   ├── build.yaml                # Official HA Debian Bookworm multi-arch base images
@@ -125,7 +133,7 @@ Run the bridge **directly inside Home Assistant OS / Supervised 24/7**:
 1. In Home Assistant, go to **Settings → Add-ons → Add-on Store → ⋮ (top right) → Repositories**.
 2. Paste this repository URL (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) and click **Add**.
 3. Refresh the store, select **IPC365 3-Lens Camera Bridge**, and click **Install**.
-4. In the **Configuration** tab, set **`camera_target`** to your camera IP (e.g. `192.168.1.50:5555`) and click **Save**.
+4. In the **Configuration** tab, set **`camera_target`** to your camera IP (e.g. `192.168.1.50:5555`) — or configure multiple cameras in the **`cameras`** list (auto-assigned to ports `8088`, `8089`, `8090`, ... with isolated ADB servers and MQTT IDs) — and click **Save**.
    - If you use the official **Mosquitto broker** add-on, MQTT credentials are **auto-discovered** (`mqtt_auto: true`) and all **28 entities** appear automatically!
 5. Click **Start** and enable **Show in sidebar** to open the 3-lens live dashboard + PTZ + audio right inside Home Assistant!
 6. Add the 3 live streams locally via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) and snapshots via `http://127.0.0.1:8088/snapshot/cam0.jpg`.
@@ -160,7 +168,18 @@ docker compose up -d --build
 
 ## Home Assistant Integration
 
-### Step 1 — Controls & Sensors via MQTT Auto-Discovery (Zero YAML!)
+### Option A — Native Integration via HACS (Recommended — Auto-creates 3 Live Cameras + 28 Controls/Sensors in ONE Device!)
+No MQTT broker and no manual Generic Camera setup needed:
+1. Install via **HACS**: open **HACS → ⋮ (top right) → Custom repositories**, paste `https://github.com/pedruhb/ipc365-v851se-ha-bridge`, select category **Integration**, install **IPC365 3-Lens Camera Bridge**, and restart Home Assistant.
+   *(Or manually copy `custom_components/ipc365_bridge` into `/config/custom_components/ipc365_bridge` and restart HA.)*
+2. Go to **Settings → Devices & Services → Add Integration → IPC365 3-Lens Camera Bridge**.
+3. Enter the bridge URL:
+   - **Using the Home Assistant Add-on:** keep `http://127.0.0.1:8088` and leave **API Token** empty. *(Tip: set `mqtt_auto: false` in the add-on so entities aren't duplicated.)*
+   - **Running on a separate PC / Docker host:** enter `http://<BRIDGE_IP>:8088` and paste your **API Token**.
+4. Done! One single device (**"Câmera 3 Lentes IPC365"**) automatically registers **31 native entities** — including all **3 live camera streams** (`Lente Principal (PTZ)`, `Lente 2`, `Lente 3`) with HA's built-in streaming/WebRTC + snapshots, plus all PTZ, LED, IR, IR-Cut, motion, and telemetry entities!
+
+### Option B — MQTT Auto-Discovery + Manual Video Streams (Zero Custom Component)
+#### Step 1 — Controls & Sensors via MQTT Auto-Discovery (Zero YAML!)
 1. Open **`http://localhost:8088/`** on the bridge host.
 2. In the **Home Assistant, MQTT & Security** card:
    - Enter your Mosquitto Broker IP (usually your Home Assistant IP), port (`1883`), username, and password.
@@ -293,7 +312,7 @@ Rode o bridge **direto dentro do Home Assistant OS / Supervised 24/7**:
 1. No Home Assistant, vá em **Configurações → Add-ons → Loja de Add-ons → ⋮ (canto superior direito) → Repositórios**.
 2. Cole a URL deste repositório no GitHub (`https://github.com/pedruhb/ipc365-v851se-ha-bridge`) e clique em **Adicionar**.
 3. Atualize a loja, clique em **IPC365 3-Lens Camera Bridge** e clique em **Instalar**.
-4. Na aba **Configuração**, informe em **`camera_target`** o IP da câmera (ex.: `192.168.1.50:5555`) e clique em **Salvar**.
+4. Na aba **Configuração**, informe em **`camera_target`** o IP da câmera (ex.: `192.168.1.50:5555`) — ou cadastre várias câmeras na lista **`cameras`** (portas automáticas `8088`, `8089`, `8090`, ... com ADB e MQTT isolados por câmera) — e clique em **Salvar**.
    - Se você usa o add-on oficial **Mosquitto broker**, o MQTT é configurado **automaticamente** (`mqtt_auto: true`) e todas as **28 entidades** aparecem sozinhas!
 5. Clique em **Iniciar** e ative **Mostrar na barra lateral** para abrir o painel das 3 lentes + PTZ + áudio direto dentro do Home Assistant!
 6. Adicione os 3 streams localmente via `http://127.0.0.1:8088/stream/cam0.ts` (`cam1.ts`, `cam2.ts`) e snapshots em `http://127.0.0.1:8088/snapshot/cam0.jpg`.
@@ -328,7 +347,18 @@ docker compose up -d --build
 
 ## Integração com o Home Assistant
 
-### Passo 1 — Controles e Sensores via MQTT Auto-Discovery (Sem escrever YAML!)
+### Opção A — Integração Nativa via HACS (Recomendado — Cria automaticamente as 3 Câmeras ao Vivo + 28 Controles/Sensores no MESMO dispositivo!)
+Sem precisar de broker MQTT nem configurar Generic Camera manualmente:
+1. Instale pelo **HACS**: vá em **HACS → ⋮ (canto superior direito) → Repositórios personalizados**, cole `https://github.com/pedruhb/ipc365-v851se-ha-bridge`, escolha categoria **Integração**, instale **IPC365 3-Lens Camera Bridge** e reinicie o Home Assistant.
+   *(Ou copie manualmente a pasta `custom_components/ipc365_bridge` para `/config/custom_components/ipc365_bridge` e reinicie o HA.)*
+2. Vá em **Configurações → Dispositivos e Serviços → Adicionar Integração → IPC365 3-Lens Camera Bridge**.
+3. Informe o endereço do bridge:
+   - **Rodando como Add-on no Home Assistant:** mantenha `http://127.0.0.1:8088` e deixe o **Token de API** em branco. *(Dica: desative `mqtt_auto: false` no Add-on para não duplicar controles/sensores.)*
+   - **Rodando no PC / Docker separado:** informe `http://<IP_DO_PC>:8088` e cole o **Token de API**.
+4. Pronto! Um único dispositivo (**"Câmera 3 Lentes IPC365"**) cria automaticamente **31 entidades nativas** — incluindo as **3 câmeras ao vivo** (`Lente Principal (PTZ)`, `Lente 2`, `Lente 3`) com streaming/WebRTC nativo do HA + snapshots, junto com todos os botões PTZ, LED, IR, IR-Cut, movimento e telemetria!
+
+### Opção B — MQTT Auto-Discovery + Vídeo Manual (Sem Custom Component)
+#### Passo 1 — Controles e Sensores via MQTT Auto-Discovery (Sem escrever YAML!)
 1. Abra **`http://localhost:8088/`** no PC onde roda o bridge.
 2. No card **Home Assistant, MQTT & Segurança**:
    - Informe o IP do seu broker Mosquitto (normalmente o mesmo IP do Home Assistant), porta (`1883`), usuário e senha.

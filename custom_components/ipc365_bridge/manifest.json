@@ -1,0 +1,13 @@
+{
+  "domain": "ipc365_bridge",
+  "name": "IPC365 3-Lens Camera Bridge",
+  "after_dependencies": ["stream"],
+  "codeowners": ["@pedruhb"],
+  "config_flow": true,
+  "documentation": "https://github.com/pedruhb/ipc365-v851se-ha-bridge",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/pedruhb/ipc365-v851se-ha-bridge/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

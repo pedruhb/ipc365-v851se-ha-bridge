@@ -1,7 +1,7 @@
 name: "IPC365 3-Lens Camera Bridge"
-version: "1.0.0"
+version: "1.1.0"
 slug: "ipc365_bridge"
-description: "Local 3-lens 1080p streaming (TCP LAN :9000 + MPEG-TS), native SPI PTZ, LED/IR/IR-Cut controls, and MQTT Auto-Discovery for Allwinner V851SE / IPC365 cameras."
+description: "Local 3-lens 1080p streaming (TCP LAN :9000 + MPEG-TS), native SPI PTZ, LED/IR/IR-Cut controls, multi-camera support, and Home Assistant integration for Allwinner V851SE / IPC365 cameras."
 url: "https://github.com/pedruhb/ipc365-v851se-ha-bridge"
 arch:
   - amd64
@@ -23,6 +23,7 @@ options:
   camera_target: ""
   http_port: 8088
   tcp_port: 9000
+  cameras: []
   require_token_remote: true
   api_token: ""
   mqtt_auto: true
@@ -33,9 +34,15 @@ options:
   mqtt_base_topic: "ipc365_cam"
   device_name: "Câmera 3 Lentes IPC365"
 schema:
-  camera_target: str
+  camera_target: str?
   http_port: port
   tcp_port: int(0,65535)
+  cameras:
+    - name: str
+      target: str
+      http_port: port?
+      tcp_port: int(0,65535)?
+      mqtt_base_topic: str?
   require_token_remote: bool
   api_token: str?
   mqtt_auto: bool
