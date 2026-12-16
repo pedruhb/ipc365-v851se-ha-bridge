@@ -15,7 +15,12 @@ from homeassistant.helpers.aiohttp_client import (
 )
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import (
+    CONF_STREAM_MODE,
+    DEFAULT_STREAM_MODE,
+    DOMAIN,
+    STREAM_MODE_MJPEG,
+)
 from .coordinator import IPC365Coordinator
 from .entity import IPC365Entity
 
@@ -41,7 +46,6 @@ async def async_setup_entry(
 class IPC365Camera(IPC365Entity, Camera):
     """Representation of one live lens of the IPC365 3-lens camera."""
 
-    _attr_supported_features = CameraEntityFeature.STREAM
     _attr_frame_interval = 1.0
     _attr_brand = "Allwinner V851SE / Puwell IPC365"
     _attr_model = "PC305-B10Y15 (3 Lentes)"
@@ -57,6 +61,17 @@ class IPC365Camera(IPC365Entity, Camera):
         self._cam_idx = cam_idx
         self._chan_key = f"cam{cam_idx}"
         self._attr_name = label
+        self._stream_mode = str(
+            coordinator.entry.options.get(
+                CONF_STREAM_MODE,
+                coordinator.entry.data.get(CONF_STREAM_MODE, DEFAULT_STREAM_MODE),
+            )
+        )
+        self._attr_supported_features = (
+            CameraEntityFeature(0)
+            if self._stream_mode == STREAM_MODE_MJPEG
+            else CameraEntityFeature.STREAM
+        )
         self._sync_streaming_state()
 
     def _sync_streaming_state(self) -> None:
@@ -92,6 +107,8 @@ class IPC365Camera(IPC365Entity, Camera):
 
     async def stream_source(self) -> str | None:
         """Return the live MPEG-TS stream URL consumed by HA stream / go2rtc."""
+        if self._stream_mode == STREAM_MODE_MJPEG:
+            return None
         return self.coordinator.client.stream_url(self._cam_idx)
 
     async def async_camera_image(

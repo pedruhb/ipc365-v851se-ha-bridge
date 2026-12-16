@@ -26,6 +26,7 @@
         "title": "Opções do IPC365 Bridge",
         "data": {
           "api_token": "Token de API (opcional no Add-on / localhost)",
+          "stream_mode": "Modo de vídeo (mpegts = H.264 1080p, mjpeg = direto instantâneo)",
           "scan_interval": "Intervalo de atualização dos sensores (segundos)"
         }
       }

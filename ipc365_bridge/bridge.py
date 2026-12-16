@@ -1964,7 +1964,13 @@ def make_handler(
                 hub.unsubscribe(q)
 
         def _serve_mpegts_stream(self, hub: ChannelHub):
-            """Zero-dependency live MPEG-TS stream (works natively in go2rtc/VLC/HA without FFmpeg!)."""
+            """Live MPEG-TS stream: uses FFmpeg -c:v copy when available (100% PyAV/HA/go2rtc compatible), with pure-Python fallback."""
+            qs = parse_qs(urlparse(self.path).query)
+            force_py = qs.get("mux", [""])[0].lower() == "py"
+            if ffmpeg_path and not force_py:
+                self._serve_mpegts_ffmpeg(hub)
+                return
+
             self.connection.settimeout(None)
             self.send_response(200)
             self.send_header("Content-Type", "video/mp2t")
@@ -1994,6 +2000,79 @@ def make_handler(
                 pass
             finally:
                 hub.unsubscribe(q)
+
+        def _serve_mpegts_ffmpeg(self, hub: ChannelHub):
+            """Zero-transcode (-c:v copy) FFmpeg MPEG-TS muxer for rock-solid Home Assistant stream/go2rtc playback."""
+            self.connection.settimeout(None)
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp2t")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            proc = subprocess.Popen(
+                [
+                    ffmpeg_path, "-hide_banner", "-loglevel", "error",
+                    "-fflags", "+genpts+nobuffer",
+                    "-flags", "low_delay",
+                    "-use_wallclock_as_timestamps", "1",
+                    "-f", "h264", "-i", "pipe:0",
+                    "-c:v", "copy",
+                    "-f", "mpegts",
+                    "-mpegts_flags", "+resend_headers",
+                    "-flush_packets", "1",
+                    "pipe:1",
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                bufsize=0,
+            )
+            q = hub.subscribe()
+            stop_ev = threading.Event()
+
+            def feeder():
+                sent_kf = False
+                try:
+                    while not stop_ev.is_set() and demuxer.running:
+                        try:
+                            pkt = q.get(timeout=2.0)
+                        except queue.Empty:
+                            continue
+                        is_kf = b"\x00\x00\x00\x01\x67" in pkt[:64]
+                        if not sent_kf and not is_kf:
+                            continue
+                        sent_kf = True
+                        proc.stdin.write(pkt)
+                        proc.stdin.flush()
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except Exception:
+                        pass
+
+            t_feed = threading.Thread(target=feeder, daemon=True)
+            t_feed.start()
+            try:
+                while not stop_ev.is_set() and demuxer.running:
+                    data = proc.stdout.read(4096)
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                stop_ev.set()
+                hub.unsubscribe(q)
+                try:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    pass
+                t_feed.join(timeout=1.0)
 
         def _serve_snapshot(self, hub: ChannelHub):
             if not ffmpeg_path:
@@ -2100,6 +2179,7 @@ def make_handler(
                 hub.unsubscribe(q)
                 try:
                     proc.kill()
+                    proc.wait(timeout=2.0)
                 except Exception:
                     pass
 

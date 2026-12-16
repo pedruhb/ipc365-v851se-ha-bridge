@@ -1,5 +1,5 @@
 name: "IPC365 3-Lens Camera Bridge"
-version: "1.1.1"
+version: "1.1.2"
 slug: "ipc365_bridge"
 description: "Local 3-lens 1080p streaming (TCP LAN :9000 + MPEG-TS), native SPI PTZ, LED/IR/IR-Cut controls, multi-camera support, and Home Assistant integration for Allwinner V851SE / IPC365 cameras."
 url: "https://github.com/pedruhb/ipc365-v851se-ha-bridge"

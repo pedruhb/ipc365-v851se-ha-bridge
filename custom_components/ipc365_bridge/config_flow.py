@@ -23,10 +23,13 @@ from .const import (
     CONF_BASE_URL,
     CONF_DEVICE_NAME,
     CONF_SCAN_INTERVAL,
+    CONF_STREAM_MODE,
     DEFAULT_BASE_URL,
     DEFAULT_DEVICE_NAME,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_STREAM_MODE,
     DOMAIN,
+    STREAM_MODES,
 )
 
 
@@ -123,6 +126,7 @@ class IPC365OptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             api_token = (user_input.get(CONF_API_TOKEN) or "").strip()
             scan_interval = int(user_input.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
+            stream_mode = str(user_input.get(CONF_STREAM_MODE, DEFAULT_STREAM_MODE))
 
             session = async_get_clientsession(self.hass)
             client = IPC365BridgeClient(
@@ -142,6 +146,7 @@ class IPC365OptionsFlow(config_entries.OptionsFlow):
                     data={
                         CONF_API_TOKEN: api_token,
                         CONF_SCAN_INTERVAL: scan_interval,
+                        CONF_STREAM_MODE: stream_mode,
                     },
                 )
 
@@ -154,10 +159,19 @@ class IPC365OptionsFlow(config_entries.OptionsFlow):
                 self._entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
             )
         )
+        current_stream_mode = str(
+            self._entry.options.get(
+                CONF_STREAM_MODE,
+                self._entry.data.get(CONF_STREAM_MODE, DEFAULT_STREAM_MODE),
+            )
+        )
 
         schema = vol.Schema(
             {
                 vol.Optional(CONF_API_TOKEN, default=current_token): str,
+                vol.Required(CONF_STREAM_MODE, default=current_stream_mode): vol.In(
+                    STREAM_MODES
+                ),
                 vol.Required(CONF_SCAN_INTERVAL, default=current_interval): vol.All(
                     vol.Coerce(int), vol.Range(min=2, max=60)
                 ),

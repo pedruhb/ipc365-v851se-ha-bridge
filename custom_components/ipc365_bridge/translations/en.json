@@ -26,6 +26,7 @@
         "title": "IPC365 Bridge Options",
         "data": {
           "api_token": "API Token (optional for Add-on / localhost)",
+          "stream_mode": "Video stream mode (mpegts = 1080p H.264, mjpeg = instant direct)",
           "scan_interval": "Sensor polling interval (seconds)"
         }
       }

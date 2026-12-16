@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- Upgraded `/stream/cam0..2.ts` to use zero-transcode native **FFmpeg `-c:v copy -f mpegts`** when FFmpeg is present (100% PyAV/Home Assistant `stream`/go2rtc compatible, eliminating 30s demux timeouts and frozen frames), with automatic fallback to pure-Python `MpegTsMuxer` (or `?mux=py`).
+- Added clean `proc.wait()` cleanup on FFmpeg subprocess exit.
+
 ## 1.1.1
 - Fixed MPEG-TS live stream demuxing in Home Assistant's `stream` component (removed duplicate trailing H.264 AUD inside PES packets, added periodic PAT/PMT and PCR packets, improved PTS pacing, increased GOP cache to 150 frames, and seeded immediate keyframe delivery on connect).
 
