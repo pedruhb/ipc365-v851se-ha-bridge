@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.3
+- Fixed FFmpeg MPEG-TS & MJPEG startup timeout (`Error opening stream`) by setting `-probesize 65536 -analyzeduration 500000`, replacing `-use_wallclock_as_timestamps 1` with monotonic `-r <fps>` + `-fflags +genpts+nobuffer+discardcorrupt`, starting MJPEG strictly on an IDR keyframe, and logging FFmpeg stderr diagnostics.
+
 ## 1.1.2
 - Upgraded `/stream/cam0..2.ts` to use zero-transcode native **FFmpeg `-c:v copy -f mpegts`** when FFmpeg is present (100% PyAV/Home Assistant `stream`/go2rtc compatible, eliminating 30s demux timeouts and frozen frames), with automatic fallback to pure-Python `MpegTsMuxer` (or `?mux=py`).
 - Added clean `proc.wait()` cleanup on FFmpeg subprocess exit.

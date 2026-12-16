@@ -2010,12 +2010,16 @@ def make_handler(
             self.send_header("Connection", "close")
             self.end_headers()
 
+            st = hub.stats()
+            fps_val = max(5, min(25, int(round(float(st.get("fps") or 15.0)))))
             proc = subprocess.Popen(
                 [
                     ffmpeg_path, "-hide_banner", "-loglevel", "error",
-                    "-fflags", "+genpts+nobuffer",
+                    "-probesize", "65536",
+                    "-analyzeduration", "500000",
+                    "-fflags", "+genpts+nobuffer+discardcorrupt",
                     "-flags", "low_delay",
-                    "-use_wallclock_as_timestamps", "1",
+                    "-r", str(fps_val),
                     "-f", "h264", "-i", "pipe:0",
                     "-c:v", "copy",
                     "-f", "mpegts",
@@ -2025,11 +2029,20 @@ def make_handler(
                 ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 bufsize=0,
             )
             q = hub.subscribe()
             stop_ev = threading.Event()
+
+            def log_stderr():
+                try:
+                    for raw in iter(proc.stderr.readline, b""):
+                        msg = raw.decode("utf-8", errors="replace").strip()
+                        if msg:
+                            log_info(f"[MPEGTS-FFMPEG {hub.name}] {msg}")
+                except Exception:
+                    pass
 
             def feeder():
                 sent_kf = False
@@ -2053,7 +2066,9 @@ def make_handler(
                     except Exception:
                         pass
 
+            t_err = threading.Thread(target=log_stderr, daemon=True)
             t_feed = threading.Thread(target=feeder, daemon=True)
+            t_err.start()
             t_feed.start()
             try:
                 while not stop_ev.is_set() and demuxer.running:
@@ -2073,6 +2088,7 @@ def make_handler(
                 except Exception:
                     pass
                 t_feed.join(timeout=1.0)
+                t_err.join(timeout=0.5)
 
         def _serve_snapshot(self, hub: ChannelHub):
             if not ffmpeg_path:
@@ -2118,6 +2134,7 @@ def make_handler(
             proc = subprocess.Popen(
                 [
                     ffmpeg_path, "-hide_banner", "-loglevel", "error",
+                    "-probesize", "65536", "-analyzeduration", "500000",
                     "-fflags", "nobuffer", "-flags", "low_delay",
                     "-f", "h264", "-i", "pipe:0",
                     "-vf", "scale=960:-2", "-r", "10", "-q:v", "7",
@@ -2129,12 +2146,17 @@ def make_handler(
             stop_ev = threading.Event()
 
             def feeder():
+                sent_kf = False
                 try:
                     while not stop_ev.is_set() and demuxer.running:
                         try:
                             pkt = q.get(timeout=2.0)
                         except queue.Empty:
                             continue
+                        is_kf = b"\x00\x00\x00\x01\x67" in pkt[:64]
+                        if not sent_kf and not is_kf:
+                            continue
+                        sent_kf = True
                         proc.stdin.write(pkt)
                         proc.stdin.flush()
                 except Exception:
