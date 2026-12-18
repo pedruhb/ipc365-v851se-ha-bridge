@@ -19,3 +19,6 @@ Thumbs.db
 .idea/
 *.tmp
 *.bak
+
+# Firmware build output (built automatically into GitHub Releases)
+firmware/out/

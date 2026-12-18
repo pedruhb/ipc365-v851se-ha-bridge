@@ -1,8 +1,8 @@
-# IPC365 / Allwinner V851SE — 3-Lens Camera Bridge for Home Assistant
+# IPC365 / Allwinner V851SE — Custom Firmware (CFW) & Home Assistant Bridge
 
-[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)](https://www.python.org/)
-[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-brightgreen)](#)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT%20Auto--Discovery-41BDF5?logo=homeassistant)](#home-assistant-integration)
+[![Custom Firmware](https://img.shields.io/badge/IPC365--CFW-v1.0.0-0a84ff)](firmware/README.md)
+[![ONVIF + RTSP](https://img.shields.io/badge/ONVIF%20Profile%20S%20%2B%20PTZ-RTSP%20%3A554-30d158)](firmware/README.md)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ONVIF%20%2B%20MQTT%20Auto--Discovery-41BDF5?logo=homeassistant)](docs/SETUP_HOME_ASSISTANT.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **Language / Idioma:** [🇺🇸 English](#-english) | [🇧🇷 Português (Brasil)](#-português-brasil)
@@ -10,6 +10,36 @@
 ---
 
 # 🇺🇸 English
+
+## Choose Your Setup (2 Options)
+
+| | ⭐ Option 1: **Native Custom Firmware (`IPC365-CFW`)** *(Recommended)* | Option 2: **External Bridge (`ipc365_bridge`)** |
+| :--- | :--- | :--- |
+| **Where it runs** | **Directly inside the camera** (zero PC / zero Add-on needed!) | Home Assistant Add-on, Windows PC, Linux, or Docker |
+| **Flash / Brick risk** | **Zero brick risk** — runs safely from `/media/debug.sh` on SD card (remove SD = 100% factory stock!) | Zero flash modification (RAM-only agent `/tmp/cam_tcp_stream`) |
+| **Video Protocols** | Native **RTSP (`:554`)** (3 lenses + G.711A + smooth pacing), **ONVIF Profile S + PTZ + Presets**, **Live HTML5 fMP4**, **MP4 Recording Player & Download** | HTTP MPEG-TS (`.ts`), raw H.264, MJPEG/Snapshots via FFmpeg |
+| **Extra Features** | Login + RTSP password, Contextual `?` Help Modals, Live Audio + **Push-to-Talk Intercom + Volume**, **12 Hardware-Counter PTZ Presets + Physical Calibration**, **Flip 180° / WDR / 60 Hz Anti-Flicker / Lean `zrt_app` Mode**, **Offline Wi-Fi Recovery (`IPC365-CFW-Setup` Hotspot + `wifi.txt`)**, **GitHub Auto-Update (toggleable)** + Web OTA | WebCodecs dashboard, ADB self-healing bridge, Multi-camera Add-on |
+| **Home Assistant** | **100% Native** (built-in **ONVIF** + **MQTT Auto-Discovery** + **Generic Camera / go2rtc**) — no HACS needed! | HA Add-on Store + Marketplace / Custom Integration |
+| **Guide** | 👉 **[firmware/README.md](firmware/README.md)** & **[docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)** | See External Bridge section below |
+
+> **Recommendation:** Use **Option 1 (`IPC365-CFW`)** for 24/7 Home Assistant use — it eliminates intermediate PC/VM bottlenecks, cuts Wi-Fi traffic by up to 66% (only streams lenses you actually watch), and gives you native ONVIF, RTSP, speaker siren/TTS, recording playback, and motion automation straight from the camera.
+
+## Screenshots (`IPC365-CFW v1.0.0` Web UI)
+
+| 1. Live 3-Lens Preview, PTZ & Lighting | 2. Real-Time Telemetry Charts & Logs |
+| :---: | :---: |
+| ![Live 3-Lens & PTZ](docs/screenshots/01-live-ptz.jpg) | ![Telemetry Charts & Logs](docs/screenshots/02-charts-logs.jpg) |
+
+| 3. Recordings Calendar, MP4 Player & Privacy | 4. Security, GitHub OTA, Lean Mode & Image |
+| :---: | :---: |
+| ![Recordings Calendar & SD](docs/screenshots/03-recordings-calendar.jpg) | ![Security, OTA & Image Settings](docs/screenshots/04-security-integrations.jpg) |
+
+<details>
+<summary><b>5. Built-in Native Home Assistant Setup Guide & API Docs</b> (click to expand)</summary>
+
+![Home Assistant Guide & API](docs/screenshots/05-home-assistant-guide.jpg)
+
+</details>
 
 ## Overview
 
@@ -274,6 +304,57 @@ docker run --rm --platform linux/arm/v7 \
 
 # 🇧🇷 Português (Brasil)
 
+## Escolha seu Modo de Uso (2 Opções)
+
+| | ⭐ Opção 1: **Custom Firmware Nativo (`IPC365-CFW`)** *(Recomendado)* | Opção 2: **Ponte Externa (`ipc365_bridge`)** |
+| :--- | :--- | :--- |
+| **Onde roda** | **Direto dentro da câmera** (zero PC ligado, zero Add-on!) | Add-on no Home Assistant, PC Windows, Linux ou Docker |
+| **Risco de Brick** | **Zero risco de brick** — inicia pelo `/media/debug.sh` no cartão SD (tirou o SD = volta 100% original!) | Zero alteração na flash (agente só em `/tmp/`) |
+| **Vídeo e Player** | **RTSP nativo (`:554`)** com frame pacing suave, **ONVIF Profile S + PTZ + Presets**, **Ao Vivo HTML5 fMP4** no site, **Player e Download MP4 de gravações** | HTTP MPEG-TS (`.ts`), H.264 bruto, MJPEG via FFmpeg |
+| **Recursos Extras** | Login Web + Senha RTSP, Botões `?` de Ajuda, **Áudio ao Vivo HTTP + Interfone + Volume**, **12 Presets PTZ de Alta Precisão + Calibração Física**, **Inverter 180° / WDR / Anti-Flicker 60 Hz / Modo Enxuto `zrt_app`**, **Recuperação Wi-Fi 100% Offline (Hotspot `IPC365-CFW-Setup` + `wifi.txt`)**, **GitHub Auto-Update (desativável)** + OTA Web | Painel WebCodecs, ponte ADB multi-câmera |
+| **Home Assistant** | **100% Nativo** (integração **ONVIF** + **MQTT Auto-Discovery** + **Generic Camera / go2rtc** — sem precisar de HACS!) | Loja de Aplicativos (Add-on) + Integração no Marketplace |
+| **Documentação** | 👉 **[firmware/README.md](firmware/README.md)** e **[docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)** | Veja a seção *Opção 2 — Ponte Externa* abaixo |
+
+## Capturas de Tela (`IPC365-CFW v1.0.0`)
+
+| 1. Visão Geral (3 Lentes Ao Vivo, PTZ & Iluminação) | 2. Gráficos em Tempo Real (Temp, FPS, CPU %, RAM & Logs) |
+| :---: | :---: |
+| ![Visão Geral e PTZ](docs/screenshots/01-live-ptz.jpg) | ![Gráficos e Logs](docs/screenshots/02-charts-logs.jpg) |
+
+| 3. Calendário de Gravações, Player MP4 & Privacidade | 4. Segurança, GitHub OTA, Modo Enxuto, Imagem & Wi-Fi |
+| :---: | :---: |
+| ![Gravações e SD](docs/screenshots/03-recordings-calendar.jpg) | ![Segurança e Integrações](docs/screenshots/04-security-integrations.jpg) |
+
+<details>
+<summary><b>5. Guia Home Assistant Integrado & Referência API/ONVIF</b> (clique para abrir)</summary>
+
+![Guia Home Assistant e API](docs/screenshots/05-home-assistant-guide.jpg)
+
+</details>
+
+> ⭐ **Recomendação:** Escolha a **Opção 1 (`IPC365-CFW`)**! Além de não depender de PC ligado ou da rede do VirtualBox/Docker, ela reduz em até 66% o tráfego Wi-Fi da câmera (só transmite a lente aberta) e entrega RTSP, ONVIF, Sirene, Movimento, Gráficos e Player de Gravações MP4 direto de `http://<IP_DA_CAMERA>/`.
+
+---
+
+## Opção 1 — Custom Firmware Nativo (`IPC365-CFW v1.0.0`) ⭐ Recomendado
+
+```powershell
+# 1. Compilar os binários ARMv7 (musl 1.1.24 exato da câmera via Docker)
+.\firmware\build.ps1
+
+# 2. Instalar na câmera + boot automático seguro no cartão SD (/media/debug.sh)
+.\firmware\deploy.ps1 -Target 192.168.3.23:5555 -InstallBoot
+```
+
+* Acesse **`http://<IP_DA_CAMERA>/`** (login padrão inicial: `admin` / `ipc365`).
+* **Guia completo do firmware + Setup no Home Assistant (ONVIF, MQTT, go2rtc e Card Lovelace):**
+  * 📘 [firmware/README.md](firmware/README.md)
+  * 🏠 [docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)
+
+---
+
+## Opção 2 — Ponte Externa (`ipc365_bridge` — Legado / Alternativa sem `/media/debug.sh`)
+
 ## Visão Geral
 
 Muitas câmeras Wi-Fi PTZ baratas de **3 lentes** baseadas no processador **Allwinner V851SE** (vendidas com apps como *IPC365*, *Puwell*, placa `PC305-B10Y15`, rodando `zrt_app` / `Daemon_app` em Tina Linux) prendem o usuário à nuvem proprietária — elas **não possuem servidor RTSP nem ONVIF** compilado no firmware e revertem alterações manuais no `/config/cfg.txt` por validação de MD5.
@@ -351,10 +432,9 @@ docker compose up -d --build
 
 > 📖 **Guia Completo Passo a Passo de Setup no Home Assistant (Add-on + HACS + Múltiplas Câmeras + Card Lovelace + Solução de Problemas):** [docs/SETUP_HOME_ASSISTANT.md](docs/SETUP_HOME_ASSISTANT.md)
 
-### Opção A — Integração Nativa via HACS (Recomendado — Cria automaticamente as 3 Câmeras ao Vivo + 28 Controles/Sensores no MESMO dispositivo!)
+### Opção A — Integração Nativa (Marketplace / Manual — Cria automaticamente as 3 Câmeras ao Vivo + 28 Controles/Sensores no MESMO dispositivo!)
 Sem precisar de broker MQTT nem configurar Generic Camera manualmente:
-1. Instale pelo **HACS**: vá em **HACS → ⋮ (canto superior direito) → Repositórios personalizados**, cole `https://github.com/pedruhb/ipc365-v851se-ha-bridge`, escolha categoria **Integração**, instale **IPC365 3-Lens Camera Bridge** e reinicie o Home Assistant.
-   *(Ou copie manualmente a pasta `custom_components/ipc365_bridge` para `/config/custom_components/ipc365_bridge` e reinicie o HA.)*
+1. Instale via **Marketplace de Integrações** adicionando o repositório `https://github.com/pedruhb/ipc365-v851se-ha-bridge` (ou copie manualmente a pasta `custom_components/ipc365_bridge` para `/config/custom_components/ipc365_bridge` e reinicie o Home Assistant).
 2. Vá em **Configurações → Dispositivos e Serviços → Adicionar Integração → IPC365 3-Lens Camera Bridge**.
 3. Informe o endereço do bridge:
    - **Rodando como Add-on no Home Assistant:** mantenha `http://127.0.0.1:8088` e deixe o **Token de API** em branco. *(Dica: desative `mqtt_auto: false` no Add-on para não duplicar controles/sensores.)*

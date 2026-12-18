@@ -1,0 +1,80 @@
+name: Build & Release IPC365-CFW
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "firmware/**"
+      - ".github/workflows/release-cfw.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag opcional (vazio = lê CFW_VERSION de firmware/ipc365_common.h)"
+        required: false
+        default: ""
+
+concurrency:
+  group: cfw-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-cfw:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU (ARMv7)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+
+      - name: Compile IPC365-CFW (ARMv7 musl 1.1.24 + static mbedTLS)
+        run: |
+          docker run --rm --platform linux/arm/v7 \
+            -v "${{ github.workspace }}/firmware:/src" \
+            alpine:3.11 /bin/sh /src/build_inside_docker.sh
+          ls -lh firmware/out/ipc365d firmware/out/libipc365_hook.so
+          sha256sum firmware/out/ipc365d firmware/out/libipc365_hook.so firmware/sdcard/debug.sh > firmware/out/SHA256SUMS.txt
+
+      - name: Determine release tag (auto from CFW_VERSION or Git tag)
+        id: rel
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VER=$(grep -E '#define[[:space:]]+CFW_VERSION' firmware/ipc365_common.h | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1)
+            TAG="v${VER:-1.0.0}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Publish / Update GitHub Release (Auto-OTA ready)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: "IPC365-CFW ${{ steps.rel.outputs.tag }}"
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ## IPC365-CFW ${{ steps.rel.outputs.tag }} — Native Allwinner V851SE Custom Firmware
+            Build automático gerado via GitHub Actions para ARMv7 (`musl 1.1.24` + `mbedTLS` estático).
+
+            ### Como atualizar sua câmera
+            - **Automático (pelo painel da câmera):** abra **Segurança & Integrações → 🔍 Verificar no GitHub → ⬇ Instalar** (ou aguarde o ciclo automático se estiver ativado).
+            - **Manual (OTA Web):** baixe `ipc365d` abaixo e envie em **Segurança & Integrações → Instalar Manual**.
+            - **Boot / Hook:** `libipc365_hook.so` e `debug.sh` inclusos para instalações novas ou atualização completa no cartão SD.
+          files: |
+            firmware/out/ipc365d
+            firmware/out/libipc365_hook.so
+            firmware/sdcard/debug.sh
+            firmware/out/SHA256SUMS.txt

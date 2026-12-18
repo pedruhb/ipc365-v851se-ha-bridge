@@ -1,18 +1,60 @@
 # Guia Completo de Setup — IPC365 3 Lentes no Home Assistant
 
-Este guia mostra passo a passo como colocar **1 ou várias câmeras IPC365 / Allwinner V851SE (3 lentes)** funcionando 100% localmente no Home Assistant — com **as 3 imagens ao vivo**, **PTZ**, **LED Branco dimmer**, **Infravermelho**, **Filtro IR-Cut**, **detecção de movimento** e **sensores** em um único dispositivo.
+Este guia mostra passo a passo como colocar **1 ou várias câmeras IPC365 / Allwinner V851SE (3 lentes)** funcionando 100% localmente no Home Assistant — com **as 3 imagens ao vivo**, **PTZ + Presets**, **Sirene/Alto-falante**, **LED Branco dimmer**, **Infravermelho**, **Filtro IR-Cut**, **detecção de movimento** e **sensores**.
+
+> ⭐ **Qual opção escolher?**
+> * **Opção 1 (⭐ Recomendada): Custom Firmware Nativo (`IPC365-CFW`)** — roda direto dentro da câmera (`http://<IP>/` + `rtsp://<IP>:554/cam0..2` + **ONVIF** + **MQTT**). **Não precisa de PC ligado, nem Add-on, nem HACS!**
+> * **Opção 2 (Alternativa): Ponte Externa (`ipc365_bridge`)** — roda no Home Assistant (Add-on + Integração via Marketplace) ou em PC/Docker sem usar `/media/debug.sh` no SD.
 
 ---
 
-## 1. Entendendo as Peças (Add-on vs Integração HACS)
+# ⭐ Opção 1 — Setup com Custom Firmware Nativo (`IPC365-CFW`) *(Recomendado)*
 
-Muita gente fica em dúvida se precisa manter os dois instalados. **Sim — eles fazem papéis diferentes e trabalham juntos:**
+## 1.1. Instalar o Firmware na Câmera (1 minuto, Zero Risco de Brick)
+No Windows (com Docker Desktop e ADB instalados):
+```powershell
+.\firmware\build.ps1
+.\firmware\deploy.ps1 -Target 192.168.3.23:5555 -InstallBoot
+```
+* Abra **`http://192.168.3.23/`** (login padrão inicial: `admin` / `ipc365` — troque na aba **Segurança & Integrações**).
+* Na primeira instalação, clique em **Reiniciar Câmera** na aba *Gráficos & Logs* para ativar o **Hook Tempo Real** (`live_hook`) no boot.
+* *(Para voltar 100% ao firmware de fábrica um dia, basta remover o cartão SD ou apagar `/media/debug.sh`.)*
+
+## 1.2. Conectar Controles, Sirene, Movimento e Sensores via MQTT (Automático)
+1. Garanta que o **Mosquitto Broker** e a integração **MQTT** estejam ativos no Home Assistant.
+2. Em `http://192.168.3.23/` → aba **Segurança & Integrações** → **Home Assistant (MQTT Auto-Discovery)**:
+   * Ative **Ativar MQTT Direto da Câmera**.
+   * Informe o **IP do Home Assistant** (ex.: `192.168.3.99`), porta `1883`, **Usuário** e **Senha MQTT**.
+   * Clique em **Salvar & Reconectar MQTT**.
+3. Todas as entidades (PTZ, Home, Patrulha, LED Branco dimmer, IR, IR-Cut, Modo Noturno, Sirene, Campainha Ding-Dong, Alarme Armado, Holofote Automático, Movimento, Gravação SD ON/OFF, Bloqueio de Nuvem, LDR, Temperatura, RAM, SD %, FPS) aparecem automaticamente em **Configurações → Dispositivos e serviços → MQTT**.
+
+## 1.3. Adicionar as 3 Câmeras de Vídeo (ONVIF Nativo ou Generic Camera / go2rtc)
+* **Jeito A — ONVIF Nativo (puxa as 3 lentes + PTZ automaticamente):**
+  1. **Configurações → Dispositivos e serviços → + Adicionar integração → ONVIF**.
+  2. A câmera aparece via **WS-Discovery** (ou digite `Host: 192.168.3.23`, `Porta: 80`).
+  3. O HA cria automaticamente as 3 câmeras (`Profile_cam0`, `Profile_cam1`, `Profile_cam2`) e o controle `onvif.ptz`.
+* **Jeito B — Generic Camera ou `go2rtc` (WebRTC instantâneo):**
+  * URLs RTSP (transporte **TCP**):
+    * `rtsp://192.168.3.23:554/cam0` (Lente 1 — Principal / PTZ)
+    * `rtsp://192.168.3.23:554/cam1` (Lente 2)
+    * `rtsp://192.168.3.23:554/cam2` (Lente 3)
+  * *(Se você ativou senha RTSP na aba Segurança, use `rtsp://usuario:senha@192.168.3.23:554/cam0`.)*
+
+> Veja também o guia técnico completo do firmware + cartão Lovelace pronto em [firmware/README.md](../firmware/README.md).
+
+---
+
+# Opção 2 — Setup com Ponte Externa (`ipc365_bridge` — Add-on + Integração Marketplace)
+
+## 1. Entendendo as Peças (Add-on vs Integração no Marketplace)
+
+Muita gente fica em dúvida se precisa manter os dois instalados. **Sim — se você usar a Opção 2 (Ponte Externa), eles fazem papéis diferentes e trabalham juntos:**
 
 | Componente | Onde fica no HA | O que faz | Obrigatório? |
 | :--- | :--- | :--- | :---: |
-| **Aplicativo (Add-on)**<br>`IPC365 3-Lens Camera Bridge` | *Configurações → Aplicativos (Add-ons)* | Conecta na câmera via Wi-Fi (ADB `:5555` + TCP `:9000`), extrai os 3 vídeos 1080p do cartão SD, envia comandos de hardware (PTZ/LED/IR) e serve o painel web na porta `8088` (`8089`, `8090` para câmeras extras). | **Sim** *(a menos que rode o bridge em um PC/Docker separado)* |
-| **Integração Nativa (HACS)**<br>`IPC365 3-Lens Camera Bridge` | *HACS → Integrações* e *Configurações → Dispositivos e Serviços* | Conecta no Add-on (`http://127.0.0.1:8088`) e cria automaticamente **1 dispositivo com 31 entidades** no Home Assistant — incluindo as **3 câmeras ao vivo** + todos os controles e sensores. | **Recomendado** *(cria as 3 câmeras ao vivo automaticamente)* |
-| **MQTT Auto-Discovery** *(opcional)* | *Dispositivos e Serviços → MQTT* | Alternativa sem HACS. Cria apenas os **28 controles e sensores** (sem entidades de vídeo ao vivo). | **Opcional** *(desative se usar a Integração Nativa para não duplicar)* |
+| **Aplicativo (Add-on)**<br>`IPC365 3-Lens Camera Bridge` | *Configurações → Aplicativos (Add-ons)* | Conecta na câmera via Wi-Fi (ADB `:5555` + TCP `:9000`), extrai os 3 vídeos 1080p do cartão SD, envia comandos de hardware (PTZ/LED/IR) e serve o painel web na porta `8088` (`8089`, `8090` para câmeras extras). | **Sim** *(na Opção 2, a menos que rode o bridge em um PC/Docker separado)* |
+| **Integração Nativa (Marketplace)**<br>`IPC365 3-Lens Camera Bridge` | *Marketplace / Integrações* e *Configurações → Dispositivos e Serviços* | Conecta no Add-on (`http://127.0.0.1:8088`) e cria automaticamente **1 dispositivo com 31 entidades** no Home Assistant — incluindo as **3 câmeras ao vivo** + todos os controles e sensores. | **Recomendado** *(na Opção 2)* |
+| **MQTT Auto-Discovery** *(opcional)* | *Dispositivos e Serviços → MQTT* | Alternativa leve. Cria os **28 controles e sensores** (sem entidades de vídeo ao vivo). | **Opcional** *(desative se usar a Integração Nativa para não duplicar)* |
 
 ```mermaid
 flowchart LR
