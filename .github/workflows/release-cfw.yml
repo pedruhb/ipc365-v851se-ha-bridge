@@ -38,11 +38,15 @@ jobs:
 
       - name: Compile IPC365-CFW (ARMv7 musl 1.1.24 + static mbedTLS)
         run: |
+          mkdir -p firmware/out
           docker run --rm --platform linux/arm/v7 \
             -v "${{ github.workspace }}/firmware:/src" \
             alpine:3.11 /bin/sh /src/build_inside_docker.sh
-          ls -lh firmware/out/ipc365d firmware/out/libipc365_hook.so
-          sha256sum firmware/out/ipc365d firmware/out/libipc365_hook.so firmware/sdcard/debug.sh > firmware/out/SHA256SUMS.txt
+          sudo chown -R "$(id -u):$(id -g)" firmware/out
+          cp firmware/sdcard/debug.sh firmware/out/debug.sh
+          ls -lh firmware/out/ipc365d firmware/out/libipc365_hook.so firmware/out/debug.sh
+          (cd firmware/out && sha256sum ipc365d libipc365_hook.so debug.sh > SHA256SUMS.txt)
+          cat firmware/out/SHA256SUMS.txt
 
       - name: Determine release tag (auto from CFW_VERSION or Git tag)
         id: rel
